@@ -9,7 +9,7 @@ test("globe loads with grouped demo pins, and a group opens up", async ({ page }
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
   await ready(page);
-  await expect(page.getByText("Demo trip, with drawn pictures")).toBeVisible();
+  await expect(page.getByText("Demo trip, drawn pictures")).toBeVisible();
   await page.waitForTimeout(2500);
   await shot(page, "01-map");
   const before = await pins(page).count();
@@ -60,8 +60,8 @@ test("the Streets button goes to the nearest memento", async ({ page }) => {
 
 test("passport tab, add button and layout", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Add photos" }).click();
-  await expect(page.getByRole("dialog")).toContainText("isn’t ready yet");
+  await page.getByRole("button", { name: "Add a memento" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Choose a photo");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.getByRole("link", { name: "Passport" }).click();

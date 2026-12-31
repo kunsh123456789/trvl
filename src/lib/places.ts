@@ -3,7 +3,7 @@ export type Place = { name: string; country: string; where: string; lat: number;
 export const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
 const regions = new Intl.DisplayNames(["en"], { type: "region", fallback: "code" });
-const countryName = (code: string) => { try { return regions.of(code) ?? code; } catch { return code; } };
+export const countryName = (code: string) => { try { return regions.of(code) ?? code; } catch { return code; } };
 
 type Row = Place & { key: string; state: string };
 
@@ -28,6 +28,19 @@ export function searchPlaces(rows: Row[], query: string, limit = 8): Place[] {
   }
   return [...exact, ...starts, ...inside].slice(0, limit)
     .map(({ name, country, state, lat, lng }) => ({ name, country, lat, lng, where: [state, countryName(country)].filter(Boolean).join(", ") }));
+}
+
+/** The closest town, and how far away it is. */
+export function nearestPlace(rows: Row[], lat: number, lng: number): (Row & { km: number }) | null {
+  const shrink = Math.cos((lat * Math.PI) / 180);
+  let best: Row | null = null, bestSquare = Infinity;
+  for (const row of rows) {
+    const dy = row.lat - lat;
+    if (Math.abs(dy) > 2) continue;
+    const turn = Math.abs(row.lng - lng), dx = Math.min(turn, 360 - turn) * shrink, square = dx * dx + dy * dy;
+    if (square < bestSquare) { best = row; bestSquare = square; }
+  }
+  return best && { ...best, km: Math.sqrt(bestSquare) * 111.2 };
 }
 
 let loading: Promise<Row[]> | null = null;

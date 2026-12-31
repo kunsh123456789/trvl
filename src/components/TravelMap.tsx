@@ -1,32 +1,31 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
-import { GeoJSONSource, Map as MapLibre, Marker, setWorkerUrl } from "maplibre-gl";
+import { type GeoJSONSource, Map as MapLibre, Marker, setWorkerUrl } from "maplibre-gl";
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { feature } from "topojson-client";
-import type { GeometryCollection, Topology } from "topojson-specification";
+import { loadCountries } from "@/lib/countries";
 import { mapStyle, visitedFilter } from "@/lib/map-style";
 import { angle, globeRadius, groupPins, isSameSpot, zoomForRadius, type PinGroup } from "@/lib/pins";
-import type { MapMemento } from "@/lib/types";
+import type { MapMemento, Spot } from "@/lib/types";
 import { saveHome, useHome } from "@/lib/home";
 import type { Place } from "@/lib/places";
-import { FindHome } from "./FindHome";
+import { FindTown } from "./FindTown";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 
 const MAX_ZOOM = 18.5, STREET_ZOOM = 16.6, STREETS_FROM = 13, STREET_TILT = 52;
-export type TravelMapHandle = { showStreets: (memento: MapMemento) => void };
+
+type PickRequest = { title: string; confirm: string; start?: Spot | null; thumb?: Blob };
+type Picking = PickRequest & { kind: "home" | "memento"; firstStep: boolean; done: (spot: Spot | null) => void };
+export type TravelMapHandle = {
+  showStreets: (spot: Spot) => void;
+  /** Lets the person place a pin. Gives back null if they cancel. */
+  pickSpot: (request: PickRequest) => Promise<Spot | null>;
+};
+const PIN_SHAPE = "M12 21s7-6.5 7-11.5a7 7 0 1 0-14 0C5 14.5 12 21 12 21ZM12 9.5h.01", HOME_SHAPE = "M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5";
+const drawing = (path: string) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
 // Where the map was left, so switching pages and back doesn't lose your place.
 let lastView: { center: [number, number]; zoom: number; pitch: number } | null = null;
-
-async function loadCountries() {
-  const response = await fetch("/data/world-50m.json");
-  if (!response.ok) throw new Error(`countries ${response.status}`);
-  const topology = (await response.json()) as Topology<{ countries: GeometryCollection<{ c: number }> }>;
-  const all = feature(topology, topology.objects.countries);
-  for (const f of all.features) f.properties = { ...f.properties, id: f.id } as { c: number };
-  return all;
-}
 
 function pinElement(group: PinGroup<MapMemento>, onTap: () => void) {
   const first = group.items[0], many = group.items.length > 1;
@@ -34,9 +33,15 @@ function pinElement(group: PinGroup<MapMemento>, onTap: () => void) {
   button.type = "button";
   button.className = many ? "pin pin-many" : "pin";
   for (const item of group.items.slice(0, many ? 2 : 1).reverse()) {
-    const img = document.createElement("img");
-    img.src = item.thumb; img.alt = ""; img.draggable = false;
-    button.append(img);
+    if (item.thumb) {
+      const img = document.createElement("img");
+      img.src = item.thumb; img.alt = ""; img.draggable = false; img.className = "pin-face";
+      button.append(img);
+    } else {
+      const face = document.createElement("div");
+      face.className = "pin-face pin-plain"; face.innerHTML = drawing(PIN_SHAPE);
+      button.append(face);
+    }
   }
   if (many) {
     const count = document.createElement("span");
@@ -50,10 +55,10 @@ function pinElement(group: PinGroup<MapMemento>, onTap: () => void) {
 /** The zoom that fits the whole globe between the floating header and the dock. */
 const wholeGlobe = (box: HTMLElement, lat: number) => zoomForRadius(Math.min(box.clientWidth * 0.6, (box.clientHeight - 230) * 0.5), lat);
 
-function homeElement(onTap?: () => void) {
+function roundPin(shape: string, onTap?: () => void) {
   const el = document.createElement(onTap ? "button" : "div");
   el.className = onTap ? "home-pin" : "home-pin home-pin-placing";
-  el.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5"/></svg>';
+  el.innerHTML = drawing(shape);
   if (onTap) el.addEventListener("click", (e) => { e.stopPropagation(); onTap(); });
   return el;
 }
@@ -66,30 +71,48 @@ export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; o
   const [streets, setStreets] = useState((lastView?.zoom ?? 0) >= STREETS_FROM);
 
   const home = useHome();
-  // Setting home: find the town, then slide the map until the house sits on it.
-  const [homeStep, setHomeStep] = useState<"idle" | "find" | "place" | "manage" | "not-kept">("idle");
-  const goHome = () => {
-    if (!home) return setHomeStep("find");
-    mapRef.current?.flyTo({ center: [home.lng, home.lat], zoom: STREET_ZOOM, pitch: STREET_TILT, maxDuration: 5000 });
-  };
-  const placeHome = (town: Place | null) => {
-    setHomeStep("place");
-    const target = town ?? home;
-    if (target) mapRef.current?.flyTo({ center: [target.lng, target.lat], zoom: town ? 13.5 : STREET_ZOOM, pitch: 0, maxDuration: 5000 });
-  };
-  const setHomeHere = () => {
+  const [homeSheet, setHomeSheet] = useState<"manage" | "not-kept" | null>(null);
+  // Placing any pin works the same way: find the town, then slide the map until the pin sits on the spot.
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [finding, setFinding] = useState(false);
+  const placing = !!picking && !(finding && picking.firstStep);
+
+  const pick = (request: PickRequest, kind: Picking["kind"]) => new Promise<Spot | null>((done) => {
+    const map = mapRef.current;
+    if (!map) return done(null);
+    picking?.done(null);
+    const { start } = request;
+    // Already looking at streets? Then the pin starts right here, with no search first.
+    const search = !start && (kind === "home" || map.getZoom() < STREETS_FROM);
+    if (start) map.flyTo({ center: [start.lng, start.lat], zoom: Math.max(STREET_ZOOM, Math.min(map.getZoom(), MAX_ZOOM)), pitch: 0, maxDuration: 4000 });
+    else if (!search) map.easeTo({ pitch: 0 });
+    setFinding(search);
+    setPicking({ ...request, kind, firstStep: search, done });
+  });
+  const finish = (spot: Spot | null) => { picking?.done(spot); setPicking(null); setFinding(false); };
+  const placeHere = () => {
     const map = mapRef.current;
     if (!map) return;
     map.stop();
     const { lng, lat } = map.getCenter().wrap();
-    setHomeStep(saveHome({ lat, lng }) ? "idle" : "not-kept");
+    finish({ lat, lng });
   };
-  const placing = homeStep === "place";
+  const foundTown = (town: Place | null) => {
+    setFinding(false);
+    setPicking((p) => p && { ...p, firstStep: false });
+    if (town) mapRef.current?.flyTo({ center: [town.lng, town.lat], zoom: 14, pitch: 0, maxDuration: 5000 });
+  };
+  const chooseHome = async (start?: Spot | null) => {
+    setHomeSheet(null);
+    const spot = await pick({ title: "Slide the map to your home", confirm: "Set home", start }, "home");
+    if (spot && !saveHome(spot)) setHomeSheet("not-kept");
+  };
+  const goHome = () => { if (home) showStreets(home); else void chooseHome(); };
 
-  const showStreets = useCallback((m: MapMemento) => {
+  const showStreets = useCallback((m: Spot) => {
     mapRef.current?.flyTo({ center: [m.lng, m.lat], zoom: STREET_ZOOM, pitch: STREET_TILT, maxDuration: 5000 });
   }, []);
-  useImperativeHandle(ref, () => ({ showStreets }), [showStreets]);
+  useImperativeHandle(ref, () => ({ showStreets, pickSpot: (request) => pick(request, "memento") }));
   const nearestStreets = () => {
     const map = mapRef.current;
     if (!map || !mementos.length) return;
@@ -166,23 +189,34 @@ export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; o
         button.setAttribute("aria-label", label); // after addTo, which sets its own
       }
     };
-    const color = () => map.setFilter("visited", visitedFilter([...new Set(mementos.map((m) => m.country))]));
+    const color = () => map.setFilter("visited", visitedFilter([...new Set(mementos.map((m) => m.country).filter(Boolean))]));
     draw();
     map.on("zoom", draw);
     if (map.isStyleLoaded()) color(); else map.once("load", color);
     return () => { map.off("zoom", draw); map.off("load", color); for (const m of markers.values()) m.remove(); };
   }, [mementos, onOpen, attempt]);
 
+  const kind = picking?.kind, thumb = picking?.thumb;
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || (!placing && !home)) return;
-    const el = homeElement(placing ? undefined : () => setHomeStep("manage"));
-    const marker = new Marker({ element: el, anchor: "bottom", offset: [0, -9], opacityWhenCovered: "0" }).setLngLat(placing ? map.getCenter() : home!).addTo(map);
-    el.setAttribute("aria-label", placing ? "Home will go here" : "Your home");
+    if (!map || !home || (placing && kind === "home")) return;
+    const el = roundPin(HOME_SHAPE, () => setHomeSheet("manage"));
+    const marker = new Marker({ element: el, anchor: "bottom", offset: [0, -9], opacityWhenCovered: "0" }).setLngLat(home).addTo(map);
+    el.setAttribute("aria-label", "Your home");
+    return () => { marker.remove(); };
+  }, [home, placing, kind, attempt]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !placing) return;
+    const el = roundPin(kind === "home" ? HOME_SHAPE : PIN_SHAPE);
+    const url = thumb && URL.createObjectURL(thumb);
+    if (url) { const img = document.createElement("img"); img.src = url; img.alt = ""; el.replaceChildren(img); }
+    const marker = new Marker({ element: el, anchor: "bottom", offset: [0, -9] }).setLngLat(map.getCenter()).addTo(map);
+    el.setAttribute("aria-label", "The pin goes here");
     const follow = () => { marker.setLngLat(map.getCenter()); };
-    if (placing) map.on("move", follow);
-    return () => { map.off("move", follow); marker.remove(); };
-  }, [home, placing, attempt]);
+    map.on("move", follow);
+    return () => { map.off("move", follow); marker.remove(); if (url) URL.revokeObjectURL(url); };
+  }, [placing, kind, thumb, attempt]);
 
   return (
     <div className="absolute inset-0">
@@ -196,25 +230,32 @@ export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; o
         <button aria-pressed={!streets} onClick={showGlobe} className="segment"><Icon name="globe" />Globe</button>
         <button aria-pressed={streets} onClick={nearestStreets} className="segment"><Icon name="streets" />Streets</button>
       </div>}
-      {placing && (
-        <div className="absolute inset-x-4 z-10 bottom-[calc(100px+env(safe-area-inset-bottom))] mx-auto max-w-[400px] rounded-[28px] bg-white p-5 shadow-float">
-          <h2 className="font-title text-[22px] leading-tight">Slide the map to your home</h2>
+      {picking && placing && (
+        <div className="absolute inset-x-4 bottom-[calc(100px+env(safe-area-inset-bottom))] z-10 mx-auto max-w-[400px] rounded-[28px] bg-white p-5 shadow-float">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-title text-[22px] leading-tight">{picking.title}</h2>
+            <button aria-label="Search for a town" onClick={() => setFinding(true)} className="-my-1 grid size-12 shrink-0 place-items-center rounded-full bg-paper-mint"><Icon name="search" /></button>
+          </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
-            <button className="btn-plain" onClick={() => setHomeStep("idle")}>Cancel</button>
-            <button className="btn" onClick={setHomeHere}>Set home</button>
+            <button className="btn-plain px-2!" onClick={() => finish(null)}>Cancel</button>
+            <button className="btn px-2!" onClick={placeHere}>{picking.confirm}</button>
           </div>
         </div>
       )}
-      {homeStep === "find" && <FindHome onPick={placeHome} onClose={() => setHomeStep("idle")} />}
-      {homeStep === "manage" && (
-        <Sheet title="Your home" onClose={() => setHomeStep("idle")}>
+      {picking && finding && (
+        <FindTown title={picking.kind === "home" ? "Where’s home?" : "Where was this?"} onPick={foundTown}
+          note={picking.kind === "home" ? "Find your town, then place the pin exactly. Your home is saved only on this device." : "Find the town, then slide the map to the exact spot."}
+          onClose={() => (picking.firstStep ? finish(null) : setFinding(false))} />
+      )}
+      {homeSheet === "manage" && (
+        <Sheet title="Your home" onClose={() => setHomeSheet(null)}>
           <p className="mt-2 text-soft">Saved only on this device. Nobody else can see it.</p>
-          <button className="btn mt-5 w-full" onClick={() => placeHome(null)}>Move the pin</button>
-          <button className="btn-plain mt-2 w-full" onClick={() => setHomeStep("find")}>Choose another town</button>
-          <button className="btn-plain mt-2 w-full text-cherry" onClick={() => { saveHome(null); setHomeStep("idle"); }}>Remove home</button>
+          <button className="btn mt-5 w-full" onClick={() => void chooseHome(home)}>Move the pin</button>
+          <button className="btn-plain mt-2 w-full" onClick={() => void chooseHome()}>Choose another town</button>
+          <button className="btn-plain mt-2 w-full text-cherry" onClick={() => { saveHome(null); setHomeSheet(null); }}>Remove home</button>
         </Sheet>
       )}
-      {homeStep === "not-kept" && <Sheet title="Home isn’t saved" onClose={() => setHomeStep("idle")}><p className="mt-2">This browser is blocking storage, so your home will be forgotten when you close the app. Private browsing often causes this.</p></Sheet>}
+      {homeSheet === "not-kept" && <Sheet title="Home isn’t saved" onClose={() => setHomeSheet(null)}><p className="mt-2">This browser is blocking storage, so your home will be forgotten when you close the app. Private browsing often causes this.</p></Sheet>}
       {(state === "failed" || state === "unsupported") && (
         <div role="alert" className="absolute inset-x-4 top-1/3 mx-auto max-w-sm rounded-3xl bg-white p-6 shadow-float">
           <h2 className="font-title text-2xl">The map didn’t load</h2>
