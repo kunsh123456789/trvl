@@ -1,0 +1,37 @@
+@import "tailwindcss";
+
+/* One look in light and dark mode: petrol sea around the globe, colored sugar paper for the pages. */
+@theme {
+  --color-deep: #0f3f4b;
+  --color-ink: #1c2b33;
+  --color-soft: #48575e;
+  --color-sun: #ffd042;
+  --color-cherry: #b01f3e;
+  --color-paper-pink: #f4c6b9;
+  --color-paper-sun: #f7dd8d;
+  --color-paper-mint: #bfe1d0;
+  --color-paper-sky: #c3dcf0;
+  --color-paper-rose: #f3cbd6;
+  --font-sans: var(--font-atkinson), Verdana, sans-serif;
+}
+@utility font-title { font-family: var(--font-sansita), "Trebuchet MS", sans-serif; font-weight: 800; }
+
+@layer base {
+  html { color-scheme: light; background: var(--color-deep); }
+  body { color: var(--color-ink); font-size: 17px; line-height: 1.5; -webkit-tap-highlight-color: transparent; }
+  button { cursor: pointer; touch-action: manipulation; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 3px; box-shadow: 0 0 0 3px #fff; }
+}
+@layer components {
+  .btn, .btn-plain { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; border-radius: 10px; padding: 10px 22px; font-weight: 700; }
+  .btn { background: var(--color-ink); color: #fff; }
+  .btn-plain { border: 2px solid var(--color-ink); }
+
+  .pin { width: 62px; height: 74px; }
+  .pin img { position: absolute; left: 4px; top: 12px; width: 54px; height: 54px; max-width: none; object-fit: cover; border: 4px solid #fff; border-radius: 3px; background: #dfe5e2; rotate: var(--tilt); box-shadow: 0 3px 7px rgb(5 30 38 / .45); }
+  .pin::before { content: ""; position: absolute; left: 24px; top: 61px; border: 7px solid transparent; border-top: 12px solid #fff; border-bottom: 0; }
+  .pin-many img:first-child { rotate: calc(var(--tilt) + 11deg); translate: 5px -3px; }
+  .pin span { position: absolute; left: 43px; top: 0; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: var(--color-sun); font: 700 15px/26px var(--font-sans); text-align: center; box-shadow: 0 1px 3px rgb(5 30 38 / .5); }
+}
+.maplibregl-map { font-family: var(--font-sans) !important; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
