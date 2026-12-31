@@ -1,12 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { Atkinson_Hyperlegible_Next, Sansita } from "next/font/google";
+import { Atkinson_Hyperlegible_Next, Funnel_Display } from "next/font/google";
 import { Nav } from "@/components/Nav";
 import { ServiceWorker } from "@/components/ServiceWorker";
 import { APP_DESCRIPTION, APP_NAME } from "@/lib/config";
 import "./globals.css";
 
 const text = Atkinson_Hyperlegible_Next({ variable: "--font-atkinson", adjustFontFallback: false, subsets: ["latin", "latin-ext"] });
-const title = Sansita({ variable: "--font-sansita", weight: ["700", "800"], subsets: ["latin", "latin-ext"] });
+const title = Funnel_Display({ variable: "--font-funnel", subsets: ["latin", "latin-ext"] });
 
 export const metadata: Metadata = {
   title: { default: APP_NAME, template: `%s | ${APP_NAME}` },

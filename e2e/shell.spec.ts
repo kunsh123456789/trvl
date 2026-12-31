@@ -34,16 +34,28 @@ test("zooms to street level, and a pin opens its memento", async ({ page }) => {
   await shot(page, "03-memento");
   await sheet.getByRole("button", { name: "Close" }).click();
   await expect(sheet).toBeHidden();
-  // Drag the pin's tip to the middle, zoom, repeat, down to street level.
-  const map = (await page.getByTestId("map").boundingBox())!, cx = map.x + map.width / 2, cy = map.y + map.height / 2;
-  for (let i = 0; i < 7; i++) {
-    const pin = (await page.getByRole("button", { name: "Tram 28, standing room only" }).boundingBox())!;
-    const dx = cx - (pin.x + pin.width / 2), dy = cy - (pin.y + pin.height);
-    await page.mouse.move(30, 520); await page.mouse.down(); await page.mouse.move(30 + dx, 520 + dy, { steps: 5 }); await page.waitForTimeout(150); await page.mouse.up();
-    for (let z = 0; z < 2; z++) { await page.getByRole("button", { name: "Zoom in" }).click(); await page.waitForTimeout(420); }
-  }
-  await page.waitForTimeout(4000);
+  // From a memento straight to its street, then back out.
+  await page.getByRole("button", { name: "Tram 28, standing room only" }).click();
+  await sheet.getByRole("button", { name: "See on the street map" }).click();
+  await expect(sheet).toBeHidden();
+  const streets = page.getByRole("button", { name: "Streets" }), globe = page.getByRole("button", { name: "Globe" });
+  await expect(streets).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+  await page.waitForTimeout(5000);
   await shot(page, "04-streets");
+  await globe.click();
+  await expect(globe).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+  await page.waitForTimeout(3000);
+  await shot(page, "08-back-to-globe");
+});
+
+test("the Streets button goes to the nearest memento", async ({ page }) => {
+  await page.goto("/");
+  await ready(page);
+  await page.getByRole("button", { name: "Streets" }).click();
+  await expect(page.getByRole("button", { name: "Streets" })).toHaveAttribute("aria-pressed", "true", { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Lost on purpose" })).toBeVisible();
+  await page.waitForTimeout(5000);
+  await shot(page, "09-streets-button");
 });
 
 test("passport tab, add button and layout", async ({ page }) => {
