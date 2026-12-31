@@ -1,0 +1,12 @@
+[
+ {"id":"demo-lisbon","title":"Tram 28, standing room only","date":"2016-05-14","place":"Lisbon","country":"PT","lat":38.7142,"lng":-9.1307,"tags":["tram","first day"],"files":[["lisbon","2016-05-14"]],
+  "story":"We let three full trams go past and squeezed onto the fourth. The driver rang the bell at every corner and people on the pavement just breathed in.\n\nGot off in Graça, bought cherries, and walked back down to the river instead."},
+ {"id":"demo-zermatt","title":"The lake below the Matterhorn","date":"2016-05-21","place":"Zermatt","country":"CH","lat":46.0118,"lng":7.8003,"tags":["hiking","mountains"],"files":[["zermatt-then","2016-05-21"],["zermatt-now","2024-01-12"]],
+  "story":"Up before six so the water would be still. Nobody else there, only cowbells somewhere below us.\n\nCame back eight years later in the snow and stood by the same rock. Drag the slider to see both."},
+ {"id":"demo-venice","title":"Lost on purpose","date":"2016-05-26","place":"Venice","country":"IT","lat":45.4343,"lng":12.3388,"tags":["walking","sunset"],"files":[["venice","2016-05-26"]],
+  "story":"Put the map away at lunch and followed whichever alley was quieter. Found this canal just as the sun dropped behind the bell tower."},
+ {"id":"demo-santorini","title":"Too many steps, worth it","date":"2016-06-02","place":"Oia","country":"GR","lat":36.4618,"lng":25.3753,"tags":["islands","sea"],"files":[["santorini","2016-06-02"]],
+  "story":"Climbed up from the harbour in the heat and sat under the bougainvillea until our legs came back. The ferry looked like a toy from here."},
+ {"id":"demo-giza","title":"Camels at sundown","date":"2016-06-09","place":"Giza","country":"EG","lat":29.9765,"lng":31.1285,"tags":["desert","last day"],"files":[["giza","2016-06-09"]],
+  "story":"Last evening of the trip. Everyone goes quiet when the light turns orange, even the camels. Sand in my shoes for a week afterwards."}
+]

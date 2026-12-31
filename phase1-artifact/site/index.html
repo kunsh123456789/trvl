@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Memento travel map</title>
+<meta name="claude:search" content="A private travel memory map, like a scrapbook on a globe. Add a photo and it is pinned to the exact spot on a draggable, zoomable world globe, with a title, date, story and tags. Includes bulk photo import, a then-and-now photo slider and a passport page with a rubber stamp per memory. Bright sugar-paper pages, big photos and a petrol-blue sea. Also: photo map, travel journal, travel diary, places visited tracker.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Sansita:wght@700;800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<main id="map" aria-label="World map">
+  <div class="globe" id="globe">
+    <canvas tabindex="0" aria-label="Globe. Drag to turn, pinch or scroll to zoom. Arrow keys and plus or minus also work."></canvas>
+    <div class="pins"></div>
+    <div class="pick" hidden><svg viewBox="0 0 44 58" width="44" height="58" aria-hidden="true"><path d="M22 57C22 57 42 35 42 21A20 20 0 0 0 2 21C2 35 22 57 22 57Z" fill="#d3264a" stroke="#fff" stroke-width="3"/><circle cx="22" cy="21" r="7.500" fill="#fff"/></svg></div>
+  </div>
+  <header class="top" id="map-top"><h1 id="app-name">Memento</h1><p id="tally">Loading your map…</p><div id="notes"></div></header>
+  <div class="zoom"><button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button></div>
+  <div id="pick-top" hidden>
+    <div class="searchbox"><input id="place-search" type="search" placeholder="Search a city or place" autocomplete="off" aria-label="Search a city or place" aria-controls="place-hits"><button id="pick-cancel" type="button">Cancel</button></div>
+    <ul id="place-hits" hidden></ul>
+  </div>
+  <div id="pick-bar" hidden><img id="pick-photo" alt=""><p id="pick-text" aria-live="polite"></p><button id="pick-ok" class="main" type="button">Use this spot</button></div>
+</main>
+<section id="page" hidden tabindex="-1"></section>
+<nav id="nav" aria-label="Main"><a href="#map" id="nav-map">Map</a><button id="add" type="button" aria-label="Add photos"><svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 4v16M4 12h16" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button><a href="#passport" id="nav-passport">Passport</a></nav>
+<dialog id="sheet"></dialog>
+<div id="toast" role="status"></div>
+<input type="file" id="pick-one" hidden><input type="file" id="pick-many" multiple hidden>
+<script src="vendor/d3-array.min.js"></script>
+<script src="vendor/d3-geo.min.js"></script>
+<script src="vendor/topojson-client.min.js"></script>
+<script src="vendor/exifr.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
