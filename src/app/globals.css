@@ -37,6 +37,9 @@
   .pin img { position: absolute; left: 4px; top: 12px; width: 54px; height: 54px; max-width: none; object-fit: cover; border: 3px solid #fff; border-radius: 16px; background: #dfe5e2; box-shadow: 0 4px 12px rgb(5 30 38 / .35); }
   .pin::before { content: ""; position: absolute; left: 24px; top: 61px; border: 7px solid transparent; border-top: 12px solid #fff; border-bottom: 0; }
   .pin-many img:first-child { rotate: 11deg; translate: 5px -3px; }
+  .home-pin { display: grid; width: 52px; height: 52px; place-items: center; border: 3px solid #fff; border-radius: 50%; background: var(--color-cherry); color: #fff; box-shadow: 0 4px 12px rgb(5 30 38 / .35); }
+  .home-pin::before { content: ""; position: absolute; left: 50%; bottom: -12px; translate: -50% 0; border: 7px solid transparent; border-top: 9px solid #fff; border-bottom: 0; }
+  .home-pin-placing { pointer-events: none; }
   .pin span { position: absolute; left: 43px; top: 0; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: var(--color-sun); font: 700 15px/26px var(--font-sans); text-align: center; box-shadow: 0 1px 3px rgb(5 30 38 / .5); }
 }
 @keyframes rise { from { transform: translateY(40%); opacity: 0; } }

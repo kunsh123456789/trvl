@@ -19,7 +19,7 @@ Look and features: as approved in Phase 1. Database: [`schema.sql`](schema.sql),
 
 ## Stages (each one tested and committed)
 1. App shell, design, installable PWA, and the map with street detail.
-2. Accounts: email sign-in code, 13+ question, terms. Two-account privacy tests run from here on.
+2. (Added on request in stage 1: a home button. Home is kept on the device only, not in the database.) Accounts: email sign-in code, 13+ question, terms. Two-account privacy tests run from here on.
 3. Mementos: add, GPS and date, city search, move pin, edit, delete, tags, bulk import, "needs a location", storage limit.
 4. Then-and-now slider, passport, demo trip.
 5. Live location, in-app camera with the old photo as an overlay, "You've been here before" within 100 m.
