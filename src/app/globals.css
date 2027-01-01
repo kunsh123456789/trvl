@@ -37,6 +37,11 @@
   .segment { display: flex; min-height: 44px; align-items: center; gap: 7px; border-radius: 999px; padding: 0 15px 0 12px; color: var(--color-soft); transition: background .2s, color .2s; }
   .segment[aria-pressed="true"] { background: var(--color-ink); color: #fff; }
 
+  .chip { display: inline-flex; min-height: 44px; align-items: center; white-space: nowrap; border-radius: 999px; background: #fff; padding: 0 16px; font-weight: 700; }
+  .chip[aria-pressed="true"] { background: var(--color-ink); color: #fff; }
+  .panel { border-radius: 24px; background: #fff; padding: 20px; }
+  .me { width: 22px; height: 22px; border: 4px solid #fff; border-radius: 50%; background: #0b6fb8; box-shadow: 0 0 0 9px rgb(11 111 184 / .22), 0 2px 8px rgb(5 30 38 / .4); pointer-events: none; }
+
   .sheet { animation: rise .32s cubic-bezier(.2, .8, .2, 1); }
   .sheet::backdrop { background: rgb(6 32 40 / .55); animation: fade .25s; }
 

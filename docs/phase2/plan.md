@@ -20,11 +20,11 @@ Look and features: as approved in Phase 1. Database: [`schema.sql`](schema.sql),
 ## Stages (each one tested and committed)
 1. App shell, design, installable PWA, and the map with street detail.
 2. (Added on request in stage 1: a home button. Home is kept on the device only, not in the database.) Accounts: email sign-in code, 13+ question, terms. Two-account privacy tests run from here on.
-3. (Started early on request: adding, editing, moving and deleting single pins works, stored on the device until accounts exist.) Mementos: add, GPS and date, city search, move pin, edit, delete, tags, bulk import, "needs a location", storage limit.
-4. Then-and-now slider, passport, demo trip.
-5. Live location, in-app camera with the old photo as an overlay, "You've been here before" within 100 m.
+3. (Started early on request: everything in this stage works except the storage limit, stored on the device until accounts exist.) Mementos: add, GPS and date, city search, move pin, edit, delete, tags, bulk import, "needs a location", storage limit.
+4. (Built, on the device.) Then-and-now slider, passport, demo trip.
+5. (Built.) Live location, in-app camera with the old photo as an overlay, "You've been here before" within 100 m.
 6. Share links: preview image, approximate or exact place, turn off, "Make your own map".
-7. Data export (zip of photos and details), account deletion, leftover-file cleanup, draft privacy policy and terms.
+7. Data export (built: a zip of photos and details, which can also be restored), account deletion, leftover-file cleanup, draft privacy policy and terms.
 8. Full phone test, security review, launch checklist with costs.
 
 ## Known limits

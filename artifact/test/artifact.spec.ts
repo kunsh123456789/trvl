@@ -37,11 +37,30 @@ test("keeps the photo saved in the first version, and lets it be placed", async 
   await expect(page.getByText("needs a location")).toBeHidden();
   const kept = await page.evaluate(() => JSON.parse(sessionStorage.getItem("db")!).first);
   expect(kept).toMatchObject({ country: "IT", tags: ["kept"], photos: old.photos });
-  await page.getByRole("button", { name: "Untitled" }).click();
-  await expect(page.getByRole("dialog").getByRole("img", { name: "Untitled" })).toBeVisible();
+  await page.getByRole("button", { name: "Venice" }).click();
+  await expect(page.getByRole("dialog").getByRole("img", { name: "Venice" })).toBeVisible();
   await expect(page.getByRole("link", { name: "See on the street map" })).toHaveAttribute("href", /^https:\/\/trvl-pied\.vercel\.app\/#at=45\.\d+,12\.\d+$/);
   await page.waitForTimeout(600);
   await shot(page, "43-opened");
+  // A second photo of the place, which the camera can't take inside a Claude page.
+  await expect(page.getByRole("button", { name: "Retake" })).toHaveCount(0);
+  await page.getByTestId("another-input").setInputFiles("e2e/fixtures/kyoto-gps.jpg");
+  await page.getByRole("button", { name: "Add photo", exact: true }).click();
+  await expect(page.getByLabel("Compare then and now")).toBeVisible();
+  const both = await page.evaluate(() => JSON.parse(sessionStorage.getItem("db")!).first);
+  expect(both.photos).toHaveLength(2);
+  expect(both).toMatchObject({ tags: ["kept"], photos: [old.photos[0], { date: "2019-04-03" }] });
+  await page.waitForTimeout(600);
+  await shot(page, "46-slider");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await page.getByRole("link", { name: "More" }).click();
+  await expect(page.getByRole("heading", { name: "More" })).toBeVisible();
+  await expect(page.getByText("1 memento.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download a backup" })).toHaveCount(0);
+  await shot(page, "47-more");
+  await page.getByRole("link", { name: "Album" }).click();
+  await page.getByRole("button", { name: "kept", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Venice/ })).toBeVisible();
   expect(problems).toEqual([]);
 });
 

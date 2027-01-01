@@ -6,3 +6,5 @@ export function niceDate(date: string | null): string {
   const month = m && MONTHS[Number(m[2]) - 1];
   return m && month ? `${Number(m[3])} ${month} ${m[1]}` : "No date";
 }
+/** Today where the person is, as YYYY-MM-DD. */
+export function today(now = new Date()): string { return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`; }

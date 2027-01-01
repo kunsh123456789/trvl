@@ -6,7 +6,7 @@ import { Icon } from "./Icon";
 /** A panel that rises from the bottom edge. Escape, the backdrop and the close button all call onClose. keepOpen ignores the backdrop, so a stray tap can't close a form. */
 export function Sheet({ title, onClose, keepOpen, hero, children }: { title: string; onClose: () => void; keepOpen?: boolean; hero?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = ref.current; d?.showModal(); return () => d?.close(); }, []);
+  useEffect(() => { const d = ref.current; if (!d?.open) d?.showModal(); return () => d?.close(); }, []);
   return (
     <dialog ref={ref} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => e.target === ref.current && !keepOpen && onClose()}
       className="sheet mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-[480px] overflow-auto rounded-t-[28px] bg-white text-ink sm:mb-auto sm:rounded-[28px]">

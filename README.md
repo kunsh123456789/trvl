@@ -22,3 +22,7 @@ Town names come from the bundled list as you type. Street addresses are looked u
 ## Artifact version
 
 `artifact/` builds the same components into a Claude artifact: `npm run build:artifact` writes `artifact/dist`, and `npx playwright test -c artifact/test/playwright.config.ts --trace off` checks it. Artifacts can't reach map or address servers, so `artifact/src` swaps in bundled country shapes and the artifact's own storage. `phase1-artifact/` is the first version, kept for reference.
+
+## What the app does on its own
+
+Everything works without an account, on one device: several photos per memento with a then-and-now slider, the camera with the old photo laid on top, live location with "You've been here before" within 100 m, adding many photos at once, tags, the album, sharing one memento as a picture, and a backup you can restore. Accounts and share links need Supabase and come next (see `docs/phase2/plan.md`).

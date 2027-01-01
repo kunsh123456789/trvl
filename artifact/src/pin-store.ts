@@ -1,11 +1,10 @@
 // Replaces src/lib/pin-store.ts in the artifact. Details go to the page's private database and photos to its file
 // storage, in the same shape the first version used, so everything saved then is still here.
 import { useSyncExternalStore } from "react";
+import { byDate, readPin } from "@/lib/mementos";
 import { countryName } from "@/lib/places";
-import type { MapMemento } from "@/lib/types";
+import type { MapMemento, NewPhoto, SavedPin } from "@/lib/types";
 
-export type SavedPin = { id: string; title: string; story: string; date: string | null; lat: number; lng: number; place: string; country: string; hasPhoto: boolean; createdAt: number };
-type Pictures = { full: Blob; thumb: Blob };
 type StoredPhoto = { key: string; full: string | null; thumb: string | null; date?: string; w?: number; h?: number };
 type Stored = { title?: string; story?: string; date?: string; lat: number | null; lng: number | null; place?: string; country?: string; photos: StoredPhoto[]; createdAt?: number; [more: string]: unknown };
 type Doc = { id: string; data(): Stored | undefined };
@@ -22,14 +21,15 @@ let db: Db | null = null, assets: Assets | null = null;
 const listeners = new Set<() => void>();
 
 const picture = (id?: string | null) => (id ? `/_blob/${encodeURIComponent(id)}` : null);
-// A memento can hold several photos of the same place; show the newest.
-const best = (s: Stored) => [...s.photos].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0] as StoredPhoto | undefined;
-function shown(id: string, s: Stored): MapMemento {
-  const photo = best(s), country = s.country ?? "", nowhere = s.lat == null || s.lng == null;
-  return { id, title: s.title || "Untitled", story: s.story ?? "", date: s.date || null, place: s.place ?? "", country, countryName: country ? countryName(country) : "", lat: s.lat ?? 0, lng: s.lng ?? 0, thumb: picture(photo?.thumb ?? photo?.full), photo: null, hasPhoto: !!photo, demo: false, unplaced: nowhere };
+const pinOf = (id: string, s: Stored) => readPin({ ...s, id });
+function shown(id: string, s: Stored): MapMemento[] {
+  const pin = pinOf(id, s);
+  if (!pin) return [];
+  const photos = byDate(pin.photos).map((p) => { const kept = s.photos.find((x) => x.key === p.key); return { ...p, thumb: picture(kept?.thumb ?? kept?.full) }; });
+  return [{ ...pin, lat: pin.lat ?? 0, lng: pin.lng ?? 0, unplaced: pin.lat === null, countryName: pin.country ? countryName(pin.country) : "", photos, thumb: photos.at(-1)?.thumb ?? null, demo: false }];
 }
 function refresh() {
-  const all = [...saved].sort((a, b) => (a[1].createdAt ?? 0) - (b[1].createdAt ?? 0)).map(([id, s]) => shown(id, s));
+  const all = [...saved].sort((a, b) => (a[1].createdAt ?? 0) - (b[1].createdAt ?? 0)).flatMap(([id, s]) => shown(id, s));
   placed = all.filter((m) => !m.unplaced); unplaced = all.filter((m) => m.unplaced);
   listeners.forEach((l) => l());
 }
@@ -59,21 +59,26 @@ async function upload(blob: Blob) {
   uploaded.set(blob, id);
   return id;
 }
-/** Throws if it couldn't be saved, so the form can say so and keep what was typed. */
-export async function savePin({ id, hasPhoto: _, date, ...rest }: SavedPin, pictures?: Pictures | null) {
+// Only once the details are saved are pictures they no longer name removed.
+async function drop(photos: StoredPhoto[]) { for (const p of photos) for (const asset of [p.full, p.thumb]) if (asset) await assets?.delete(asset).catch(() => {}); }
+/** Throws if it couldn't be saved, so the form can say so and keep what was typed. Anything else the record holds is kept. */
+export async function savePin({ id, photos: wanted, date, ...rest }: SavedPin, added: NewPhoto[] = []) {
   if (!db || !assets) throw new Error("no storage");
-  const before = saved.get(id), photos = [...(before?.photos ?? [])];
-  if (pictures) photos.push({ key: crypto.randomUUID(), full: await upload(pictures.full), thumb: await upload(pictures.thumb), date: date ?? "" });
-  const next: Stored = { tags: [], source: "map", demo: false, ...before, ...rest, date: date ?? "", photos, autoTitle: false, updatedAt: Date.now() };
+  const before = saved.get(id), photos: StoredPhoto[] = [];
+  for (const { key, date } of wanted) {
+    const fresh = added.find((p) => p.key === key), kept = before?.photos.find((p) => p.key === key);
+    if (fresh) photos.push({ key, full: await upload(fresh.full), thumb: await upload(fresh.thumb), date: date ?? "" });
+    else if (kept) photos.push({ ...kept, date: date ?? "" });
+  }
+  const next: Stored = { source: "map", demo: false, ...before, ...rest, date: date ?? "", photos, autoTitle: false, updatedAt: Date.now() };
   await db.doc(`mementos/${id}`).set(JSON.parse(JSON.stringify(next)));
   saved.set(id, next); refresh();
+  await drop((before?.photos ?? []).filter((p) => !photos.some((q) => q.key === p.key)));
 }
-export async function getPin(id: string): Promise<SavedPin | undefined> {
-  const s = saved.get(id);
-  return s && { id, title: s.title ?? "", story: s.story ?? "", date: s.date || null, lat: s.lat ?? 0, lng: s.lng ?? 0, place: s.place ?? "", country: s.country ?? "", hasPhoto: s.photos.length > 0, createdAt: s.createdAt ?? Date.now() };
-}
-export async function getPhoto(id: string): Promise<{ url: string; release: () => void } | null> {
-  const s = saved.get(id), photo = s && best(s), url = picture(photo?.full ?? photo?.thumb);
+export async function getPin(id: string): Promise<SavedPin | undefined> { const s = saved.get(id); return (s && pinOf(id, s)) ?? undefined; }
+export async function getPictures(_: string): Promise<{ full: Blob; thumb: Blob } | undefined> { return undefined; } // backups are for the full app
+export async function getPhoto(key: string): Promise<{ url: string; release: () => void } | null> {
+  const photo = [...saved.values()].flatMap((s) => s.photos).find((p) => p.key === key), url = picture(photo?.full ?? photo?.thumb);
   return url ? { url, release: () => {} } : null;
 }
 export async function deletePin(id: string) {
@@ -81,6 +86,6 @@ export async function deletePin(id: string) {
   const photos = saved.get(id)?.photos ?? [];
   await db.doc(`mementos/${id}`).delete();
   saved.delete(id); refresh();
-  // Only once the details are gone are the pictures themselves removed.
-  for (const p of photos) for (const asset of [p.full, p.thumb]) if (asset) await assets?.delete(asset).catch(() => {});
+  await drop(photos);
 }
+export async function deleteEverything() { for (const id of [...saved.keys()]) await deletePin(id); }

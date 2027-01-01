@@ -65,7 +65,7 @@ function roundPin(shape: string, onTap?: () => void) {
   return el;
 }
 
-export function TravelMap({ mementos, onOpen, found, ref }: { mementos: MapMemento[]; found?: Spot | null; onOpen: (items: MapMemento[]) => void; ref?: Ref<TravelMapHandle> }) {
+export function TravelMap({ mementos, onOpen, found, me, raised, onFindMe, ref }: { mementos: MapMemento[]; found?: Spot | null; me?: Spot | null; raised?: boolean; onFindMe?: () => void; onOpen: (items: MapMemento[]) => void; ref?: Ref<TravelMapHandle> }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed" | "unsupported">("loading");
@@ -214,6 +214,17 @@ export function TravelMap({ mementos, onOpen, found, ref }: { mementos: MapMemen
     return () => { marker.remove(); };
   }, [found, placing, attempt]);
 
+  const meLat = me?.lat, meLng = me?.lng;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || meLat === undefined || meLng === undefined) return;
+    const el = document.createElement("div");
+    el.className = "me";
+    const marker = new Marker({ element: el, opacityWhenCovered: "0" }).setLngLat([meLng, meLat]).addTo(map);
+    el.setAttribute("aria-label", "You are here");
+    return () => { marker.remove(); };
+  }, [meLat, meLng, attempt]);
+
   const kind = picking?.kind, thumb = picking?.thumb;
   useEffect(() => {
     const map = mapRef.current;
@@ -239,8 +250,9 @@ export function TravelMap({ mementos, onOpen, found, ref }: { mementos: MapMemen
   return (
     <div className="absolute inset-0">
       <div ref={box} className="h-full w-full" data-state={state} data-testid="map" />
-      {!placing && <button aria-label={home ? "Go home" : "Set your home"} onClick={goHome} className={`absolute right-4 ${found ? "bottom-[calc(406px+env(safe-area-inset-bottom))]" : "bottom-[calc(266px+env(safe-area-inset-bottom))]"} grid size-12 place-items-center rounded-full bg-white shadow-float`}><Icon name="home" /></button>}
-      <div className={`absolute right-4 ${placing || found ? "bottom-[calc(290px+env(safe-area-inset-bottom))]" : "bottom-[calc(150px+env(safe-area-inset-bottom))]"} grid overflow-hidden rounded-full bg-white shadow-float`}>
+      {!placing && <button aria-label={home ? "Go home" : "Set your home"} onClick={goHome} className={`absolute right-4 ${raised ? "bottom-[calc(406px+env(safe-area-inset-bottom))]" : "bottom-[calc(266px+env(safe-area-inset-bottom))]"} grid size-12 place-items-center rounded-full bg-white shadow-float`}><Icon name="home" /></button>}
+      {!placing && onFindMe && <button aria-label="Show where I am" onClick={onFindMe} className={`absolute right-4 ${raised ? "bottom-[calc(466px+env(safe-area-inset-bottom))] [@media(max-height:720px)]:hidden" : "bottom-[calc(326px+env(safe-area-inset-bottom))]"} grid size-12 place-items-center rounded-full bg-white shadow-float`}><Icon name="locate" /></button>}
+      <div className={`absolute right-4 ${placing || raised ? "bottom-[calc(290px+env(safe-area-inset-bottom))]" : "bottom-[calc(150px+env(safe-area-inset-bottom))]"} grid overflow-hidden rounded-full bg-white shadow-float`}>
         <button className="grid h-13 w-12 place-items-center" aria-label="Zoom in" onClick={() => mapRef.current?.zoomIn()}><Icon name="plus" /></button>
         <button className="grid h-13 w-12 place-items-center" aria-label="Zoom out" onClick={() => mapRef.current?.zoomOut()}><Icon name="minus" /></button>
       </div>
