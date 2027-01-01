@@ -8,6 +8,7 @@ export const VIEW = { maxZoom: 12, spotZoom: 8, townZoom: 9, spotTilt: 0, street
 export const TILE_SOURCE = "none";
 export const SAVED_WHERE = "Saved privately with this page, in your Claude account.";
 export const DEVICE_FEATURES = false;
+export const ACCOUNTS: { url: string; key: string } | null = null;
 export const DEMO_STARTS_HIDDEN = true;
 
 /** Country and town names, made from the app's own lists. */

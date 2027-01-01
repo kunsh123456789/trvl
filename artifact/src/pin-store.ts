@@ -2,6 +2,7 @@
 // storage, in the same shape the first version used, so everything saved then is still here.
 import { useSyncExternalStore } from "react";
 import { byDate, readPin } from "@/lib/mementos";
+import { SAVED_WHERE } from "@/lib/platform";
 import { countryName } from "@/lib/places";
 import type { MapMemento, NewPhoto, SavedPin } from "@/lib/types";
 
@@ -16,7 +17,7 @@ type Assets = { upload(blob: Blob, options: { type: string }): Promise<{ id: str
 
 const EMPTY: MapMemento[] = [];
 const saved = new Map<string, Stored>();
-let placed = EMPTY, unplaced = EMPTY, status: "loading" | "ready" | "unavailable" = "loading", started = false;
+let placed = EMPTY, unplaced = EMPTY, status: "loading" | "ready" | "unavailable" | "offline" = "loading", started = false;
 let db: Db | null = null, assets: Assets | null = null;
 const listeners = new Set<() => void>();
 
@@ -52,6 +53,11 @@ function subscribe(listener: () => void) {
 export const useMyPins = () => useSyncExternalStore(subscribe, () => placed);
 export const useUnplaced = () => useSyncExternalStore(subscribe, () => unplaced);
 export const usePinStatus = () => useSyncExternalStore(subscribe, () => status);
+
+export const useInAccount = () => false;
+export const useSavedWhere = () => SAVED_WHERE;
+export const reloadPins = async () => {};
+export const whyNotSaved = (_: unknown) => "Storage is full, blocked or out of reach.";
 
 const uploaded = new WeakMap<Blob, string>(); // so trying again never uploads the same picture twice
 async function upload(blob: Blob) {

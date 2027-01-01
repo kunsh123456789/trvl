@@ -13,3 +13,6 @@ export const DEVICE_FEATURES = true;
 export const DEMO_STARTS_HIDDEN = false;
 /** Extra map data to add once the map is up. The full app needs none. */
 export const afterMapLoads: (map: import("maplibre-gl").Map) => Promise<void> = async () => {};
+/** Where accounts live. Both values are public; the database's own rules keep people's things apart. Null hides accounts. */
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+export const ACCOUNTS: { url: string; key: string } | null = url && key ? { url, key } : null;

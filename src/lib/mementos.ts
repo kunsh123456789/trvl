@@ -1,5 +1,5 @@
 import { angle } from "./pins";
-import { fold } from "./places";
+import { countryName, fold } from "./places";
 import type { MapMemento, PhotoInfo, SavedPin, Spot } from "./types";
 
 export const MAX_PHOTOS = 20, MAX_TAGS = 12, NEAR_METERS = 100;
@@ -61,4 +61,10 @@ export function readPin(raw: unknown): SavedPin | null {
     place: text(r.place, 120), country: /^[A-Z]{2}$/.test(text(r.country, 3)) ? text(r.country, 2) : "", tags: Array.isArray(r.tags) ? parseTags(r.tags.filter((t) => typeof t === "string").join(",")) : [],
     photos: photos.slice(0, MAX_PHOTOS), createdAt: on(r.createdAt, 1e14) ? (r.createdAt as number) : 0,
   };
+}
+
+/** What the screens show for a stored memento. */
+export function showPin(pin: SavedPin, thumb: (key: string) => string | null): MapMemento {
+  const photos = byDate(pin.photos).map((p) => ({ ...p, thumb: thumb(p.key) }));
+  return { ...pin, lat: pin.lat ?? 0, lng: pin.lng ?? 0, unplaced: pin.lat === null, countryName: pin.country ? countryName(pin.country) : "", photos, thumb: photos.at(-1)?.thumb ?? null, demo: false };
 }

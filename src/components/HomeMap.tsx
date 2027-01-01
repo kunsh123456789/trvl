@@ -9,7 +9,7 @@ import { describe } from "@/lib/describe";
 import { startLocation, useLocation, whereNow } from "@/lib/location";
 import { beenHere, MAX_PHOTOS } from "@/lib/mementos";
 import { PhotoError, preparePhoto, type ReadyPhoto } from "@/lib/photo";
-import { deletePin, getPin, savePin, useMyPins, usePinStatus, useUnplaced } from "@/lib/pin-store";
+import { deletePin, getPin, reloadPins, savePin, useMyPins, usePinStatus, useUnplaced } from "@/lib/pin-store";
 import type { Place } from "@/lib/places";
 import { DEVICE_FEATURES, FULL_APP } from "@/lib/platform";
 import { makePostcard, sharePostcard } from "@/lib/postcard";
@@ -193,7 +193,7 @@ export function HomeMap() {
         <div className="pointer-events-auto relative z-10 w-full max-w-[440px]"><PlaceSearch floating label={FULL_APP ? "Search a town" : "Search an address"} onPick={goTo} /></div>
         <div className="flex flex-wrap items-baseline gap-x-2.5 rounded-[22px] bg-white px-5 py-2.5 shadow-float">
           <h1 className="font-title text-[22px] leading-none">{APP_NAME}</h1>
-          <p className="leading-tight text-soft">{status === "loading" ? "Loading your map…" : all.length ? `${count(all.length, "memento", "mementos")} in ${count(countries, "country", "countries")}` : "Tap + to add your first memento"}</p>
+          <p className="leading-tight text-soft">{status === "loading" ? "Loading your map…" : status === "offline" ? "Not connected" : all.length ? `${count(all.length, "memento", "mementos")} in ${count(countries, "country", "countries")}` : "Tap + to add your first memento"}</p>
         </div>
         {!hidden && (
           <p className="pointer-events-auto flex items-center rounded-full bg-sun pl-4">Demo trip, drawn pictures
@@ -202,6 +202,7 @@ export function HomeMap() {
         )}
         {unplaced.length > 0 && <button onClick={() => setListing(true)} className="pointer-events-auto flex min-h-11 items-center gap-2 rounded-full bg-paper-pink px-4 font-bold shadow-float"><Icon name="pin" />{unplaced.length === 1 ? "1 memento needs a location" : `${unplaced.length} mementos need a location`}</button>}
         {status === "unavailable" && <p role="alert" className="pointer-events-auto rounded-2xl bg-white px-4 py-3 shadow-float">This browser is blocking storage, so new mementos can’t be saved. Private browsing often causes this.</p>}
+        {status === "offline" && <div role="alert" className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-white py-2 pr-2 pl-4 shadow-float">Your mementos couldn’t be loaded.<button className="btn-plain min-h-11! shrink-0" onClick={() => void reloadPins()}>Try again</button></div>}
         {(live.status === "blocked" || live.status === "unavailable") && <p role="alert" className="pointer-events-auto rounded-2xl bg-white px-4 py-3 shadow-float">{live.status === "blocked" ? "Location is blocked. Allow it for this site in your browser’s settings, then try again." : "Your device couldn’t find where it is. Try again outdoors."}</p>}
         {notice && <button role="alert" onClick={() => setNotice("")} className="pointer-events-auto rounded-2xl bg-white px-4 py-3 text-left shadow-float">{notice}</button>}
       </header>

@@ -1,103 +1,65 @@
 import { useSyncExternalStore } from "react";
-import { byDate, readPin } from "./mementos";
-import { countryName } from "./places";
-import type { MapMemento, NewPhoto, SavedPin } from "./types";
+import { getAccount, onAccount } from "./account";
+import { cloudStore, LimitError, openCloud, reloadCloud } from "./cloud-store";
+import { deviceStore } from "./device-store";
+import { ACCOUNTS, SAVED_WHERE } from "./platform";
+import { EMPTY, type Status } from "./store";
+import type { NewPhoto, SavedPin } from "./types";
 
-/**
- * The person's own mementos, kept on this device until accounts exist (then they move to the server).
- * Pictures sit in their own store under their own key, never inside the memento's record.
- */
-type Pictures = { full: Blob; thumb: Blob };
-
-const EMPTY: MapMemento[] = [];
-let list: MapMemento[] = EMPTY, placed = EMPTY, unplaced = EMPTY, status: "loading" | "ready" | "unavailable" = "loading", started = false;
-const thumbs = new Map<string, string>();
-const listeners = new Set<() => void>();
-const announce = () => {
-  placed = list.filter((m) => !m.unplaced); unplaced = list.filter((m) => m.unplaced);
-  listeners.forEach((l) => l());
-};
-
-let opening: Promise<IDBDatabase> | null = null;
-function open(): Promise<IDBDatabase> {
-  opening ??= new Promise<IDBDatabase>((ok, no) => {
-    const request = indexedDB.open("pins", 1);
-    request.onupgradeneeded = () => { request.result.createObjectStore("pins", { keyPath: "id" }); request.result.createObjectStore("photos"); };
-    request.onsuccess = () => { request.result.onclose = () => { opening = null; }; ok(request.result); };
-    request.onerror = () => no(request.error);
-  }).catch((e) => { opening = null; throw e; });
-  return opening;
+/** The person's own mementos: in their account when signed in, otherwise on this device. Screens don't need to know which. */
+const active = () => (getAccount().status === "in" ? cloudStore : deviceStore);
+const waiting = () => getAccount().status === "loading";
+const followAccount = () => { const a = getAccount(); openCloud(a.status === "in" ? a.id : ""); };
+function subscribe(l: () => void) {
+  followAccount(); // it may have changed while no screen was looking
+  const off = [onAccount(() => { followAccount(); l(); }), deviceStore.shelf.subscribe(l), cloudStore.shelf.subscribe(l)];
+  return () => off.forEach((f) => f());
 }
-const answer = <T,>(request: IDBRequest<T>) => new Promise<T>((ok, no) => { request.onsuccess = () => ok(request.result); request.onerror = () => no(request.error); });
-/** Everything in one go: either all of it is saved or none is. */
-async function change(work: (pins: IDBObjectStore, photos: IDBObjectStore) => void) {
-  const tx = (await open()).transaction(["pins", "photos"], "readwrite");
-  await new Promise<void>((ok, no) => {
-    tx.oncomplete = () => ok(); tx.onabort = tx.onerror = () => no(tx.error ?? new Error("not saved"));
-    work(tx.objectStore("pins"), tx.objectStore("photos"));
-  });
-}
-const shown = (pin: SavedPin): MapMemento => {
-  const photos = byDate(pin.photos).map((p) => ({ ...p, thumb: thumbs.get(p.key) ?? null }));
-  return { ...pin, lat: pin.lat ?? 0, lng: pin.lng ?? 0, unplaced: pin.lat === null, countryName: pin.country ? countryName(pin.country) : "", photos, thumb: photos.at(-1)?.thumb ?? null, demo: false };
-};
-const store = async (name: "pins" | "photos") => (await open()).transaction(name).objectStore(name);
-
-async function load() {
-  try {
-    const pins = (await answer((await store("pins")).getAll() as IDBRequest<unknown[]>)).flatMap((raw) => readPin(raw) ?? []);
-    for (const { key } of pins.flatMap((p) => p.photos)) {
-      const pictures = await answer((await store("photos")).get(key) as IDBRequest<Pictures | undefined>);
-      if (pictures) thumbs.set(key, URL.createObjectURL(pictures.thumb));
-    }
-    list = pins.sort((a, b) => a.createdAt - b.createdAt).map(shown);
-    status = "ready";
-  } catch { status = "unavailable"; }
-  announce();
-}
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  if (!started) { started = true; void load(); }
-  return () => { listeners.delete(listener); };
-}
-export const useMyPins = () => useSyncExternalStore(subscribe, () => placed, () => EMPTY);
+export const useMyPins = () => useSyncExternalStore(subscribe, () => (waiting() ? EMPTY : active().shelf.view.placed), () => EMPTY);
 /** Mementos that still need a location. */
-export const useUnplaced = () => useSyncExternalStore(subscribe, () => unplaced, () => EMPTY);
-export const usePinStatus = () => useSyncExternalStore(subscribe, () => status, () => "loading" as const);
+export const useUnplaced = () => useSyncExternalStore(subscribe, () => (waiting() ? EMPTY : active().shelf.view.unplaced), () => EMPTY);
+export const usePinStatus = () => useSyncExternalStore(subscribe, (): Status => (waiting() ? "loading" : active().shelf.view.status), () => "loading" as const);
+export const useInAccount = () => useSyncExternalStore(onAccount, () => getAccount().status === "in", () => false);
+export const useSavedWhere = () => (useInAccount() ? "Saved privately in your account." : ACCOUNTS ? "Saved on this device. Sign in under More to keep it in your account." : SAVED_WHERE);
+export const reloadPins = () => reloadCloud();
 
-const forget = (keys: string[]) => { for (const key of keys) { const url = thumbs.get(key); thumbs.delete(key); if (url) setTimeout(() => URL.revokeObjectURL(url), 1000); } };
-/**
- * Saves a memento exactly as given, along with any new pictures. Pictures it no longer lists are deleted.
- * Throws if it couldn't be saved, so the form can say so and keep what was typed.
- */
-export async function savePin(pin: SavedPin, added: NewPhoto[] = []) {
-  const keep = new Set(pin.photos.map((p) => p.key));
-  const dropped = (list.find((m) => m.id === pin.id)?.photos ?? []).map((p) => p.key).filter((key) => !keep.has(key));
-  await change((pins, photos) => {
-    pins.put(pin);
-    for (const { key, full, thumb } of added) photos.put({ full, thumb }, key);
-    for (const key of dropped) photos.delete(key);
-  });
-  for (const { key, thumb } of added) thumbs.set(key, URL.createObjectURL(thumb));
-  list = list.some((m) => m.id === pin.id) ? list.map((m) => (m.id === pin.id ? shown(pin) : m)) : [...list, shown(pin)];
-  announce(); forget(dropped);
-  void navigator.storage?.persist?.().catch(() => false); // ask the browser not to clear it when space runs low
-}
-export async function getPin(id: string) { return readPin(await answer((await store("pins")).get(id) as IDBRequest<unknown>)) ?? undefined; }
-export async function getPictures(key: string) { return answer((await store("photos")).get(key) as IDBRequest<Pictures | undefined>); }
+export const savePin = (pin: SavedPin, added?: NewPhoto[]) => active().savePin(pin, added);
+export const getPin = (id: string) => active().getPin(id);
+export const getPictures = (key: string) => active().getPictures(key);
+export const deletePin = (id: string) => active().deletePin(id);
+export const deleteEverything = () => active().deleteEverything();
 /** An address for the full picture, and how to let go of it. */
 export async function getPhoto(key: string): Promise<{ url: string; release: () => void } | null> {
-  const blob = (await getPictures(key))?.full;
+  const blob = await active().getPhoto(key);
   if (!blob) return null;
   const url = URL.createObjectURL(blob);
   return { url, release: () => URL.revokeObjectURL(url) };
 }
-export async function deletePin(id: string) {
-  const keys = (list.find((m) => m.id === id)?.photos ?? []).map((p) => p.key);
-  await change((pins, photos) => { pins.delete(id); for (const key of keys) photos.delete(key); });
-  list = list.filter((m) => m.id !== id); announce(); forget(keys);
-}
-export async function deleteEverything() {
-  await change((pins, photos) => { pins.clear(); photos.clear(); });
-  list = EMPTY; announce(); forget([...thumbs.keys()]);
+/** Why saving failed, in words for the person. */
+export const whyNotSaved = (e: unknown) => (e instanceof LimitError ? `Your account holds up to ${getAccount().photoLimit} photos, and it’s full.`
+  : getAccount().status === "in" ? "Your account couldn’t be reached." : "Storage is full, blocked or out of reach.");
+
+/** Mementos still on this device while signed in, waiting to be moved. */
+export const useLeftBehind = () => useSyncExternalStore(subscribe, () => (getAccount().status === "in" ? deviceStore.shelf.view.placed.length + deviceStore.shelf.view.unplaced.length : 0), () => 0);
+const isUuid = (id: string) => /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id);
+/** Moves them one at a time. Each is deleted from the device only after the account has all of it. */
+export async function moveToAccount(progress: (done: number, of: number) => void) {
+  await reloadCloud(true); // so anything an interrupted move already sent is known about
+  if (cloudStore.shelf.view.status !== "ready") throw new Error("offline");
+  const ids = deviceStore.shelf.ids();
+  for (const [i, id] of ids.entries()) {
+    const pin = await deviceStore.getPin(id);
+    if (pin) {
+      const added: NewPhoto[] = [], photos = [];
+      for (const p of pin.photos) {
+        const pictures = await deviceStore.getPictures(p.key);
+        if (!pictures) throw new Error("a photo is missing");
+        const key = crypto.randomUUID();
+        added.push({ key, ...pictures }); photos.push({ ...p, key });
+      }
+      await cloudStore.savePin({ ...pin, id: isUuid(pin.id) ? pin.id : crypto.randomUUID(), photos }, added); // accounts only take one kind of id
+      await deviceStore.deletePin(id);
+    }
+    progress(i + 1, ids.length);
+  }
 }

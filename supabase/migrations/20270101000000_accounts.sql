@@ -1,4 +1,4 @@
--- DRAFT for review. Nothing has been created from this yet.
+-- Accounts, mementos, photos and share links. Checked by supabase/schema.test.sh and e2e/accounts.spec.ts.
 
 -- One row per person, made only after they pass the age question and accept the terms.
 -- Without it they can't save anything. The birth date itself is never stored.
@@ -11,7 +11,7 @@ create table public.profiles (
 );
 
 create table public.mementos (
-  id          uuid primary key default gen_random_uuid(),
+  id          uuid not null default gen_random_uuid(),   -- made on the device, so it is only unique per person
   owner       uuid not null default auth.uid() references public.profiles on delete cascade,
   title       text not null default '' check (length(title) <= 120),
   story       text not null default '' check (length(story) <= 20000),
@@ -25,33 +25,32 @@ create table public.mementos (
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   check ((lat is null) = (lng is null)),                -- both empty = "needs a location"
-  unique (id, owner)
+  primary key (owner, id)
 );
 create index on public.mementos (owner, taken_on);
 
 -- One row per picture; two or more on a memento make a then-and-now.
 -- Files live in private storage at <owner>/<photo id>/full.jpg and thumb.jpg.
 create table public.photos (
-  id          uuid primary key default gen_random_uuid(),
+  id          uuid not null default gen_random_uuid(),
   memento_id  uuid not null,
   owner       uuid not null default auth.uid(),
   taken_on    date,
-  width       int not null check (width between 1 and 4000),
-  height      int not null check (height between 1 and 4000),
   created_at  timestamptz not null default now(),
-  foreign key (memento_id, owner) references public.mementos (id, owner) on delete cascade
+  primary key (owner, id),
+  foreign key (owner, memento_id) references public.mementos (owner, id) on delete cascade
 );
-create index on public.photos (memento_id);
-create index on public.photos (owner);
+create index on public.photos (owner, memento_id);
 
 -- A share link shows one memento. Deleting the row turns the link off.
 create table public.shares (
   token           text primary key default replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''),
-  memento_id      uuid not null unique,
+  memento_id      uuid not null,
   owner           uuid not null default auth.uid(),
   exact_location  boolean not null default false,
   created_at      timestamptz not null default now(),
-  foreign key (memento_id, owner) references public.mementos (id, owner) on delete cascade
+  unique (owner, memento_id),
+  foreign key (owner, memento_id) references public.mementos (owner, id) on delete cascade
 );
 
 -- Private by default: signed-out visitors get nothing, people get only their own rows.
@@ -97,9 +96,8 @@ language sql stable security definer set search_path = '' as $$
     'exact', s.exact_location,
     'lat', case when s.exact_location then m.lat else round(m.lat::numeric, 1) end,
     'lng', case when s.exact_location then m.lng else round(m.lng::numeric, 1) end,
-    'photos', (select coalesce(jsonb_agg(jsonb_build_object('path', p.owner || '/' || p.id, 'taken_on', p.taken_on,
-                 'width', p.width, 'height', p.height) order by p.taken_on nulls last, p.created_at), '[]') from public.photos p where p.memento_id = m.id))
-  from public.shares s join public.mementos m on m.id = s.memento_id where s.token = share_token
+    'photos', (select coalesce(jsonb_agg(jsonb_build_object('path', p.owner || '/' || p.id, 'taken_on', p.taken_on) order by p.taken_on nulls last, p.created_at), '[]') from public.photos p where p.owner = m.owner and p.memento_id = m.id))
+  from public.shares s join public.mementos m on m.owner = s.owner and m.id = s.memento_id where s.token = share_token
 $$;
 revoke execute on function public.shared_memento(text) from public, anon, authenticated;
 grant execute on function public.shared_memento(text) to service_role;
@@ -116,3 +114,16 @@ create policy "add own photos" on storage.objects for insert to authenticated
     and name in (p.owner || '/' || p.id || '/full.jpg', p.owner || '/' || p.id || '/thumb.jpg')));
 create policy "delete own photos" on storage.objects for delete to authenticated
   using (bucket_id = 'photos' and (storage.foldername(name))[1] = (select auth.uid())::text);
+
+-- Lets a signed-in person delete their own account, and nobody else's. Their rows go with it.
+-- The app removes their photo files first, through the storage service.
+create function public.delete_my_account() returns void language plpgsql security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'not_signed_in'; end if;
+  if exists (select 1 from storage.objects where bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text) then
+    raise exception 'photos_left';
+  end if;
+  delete from auth.users where id = auth.uid();
+end $$;
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

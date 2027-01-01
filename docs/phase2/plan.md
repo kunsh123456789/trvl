@@ -1,6 +1,6 @@
 # Phase 2 plan (draft for approval)
 
-Look and features: as approved in Phase 1. Database: [`schema.sql`](schema.sql), checked by `schema.test.sh`.
+Look and features: as approved in Phase 1. Database: [`supabase/migrations`](../../supabase/migrations), checked by `supabase/schema.test.sh`.
 
 ## How the pieces fit
 - Next.js, TypeScript and Tailwind on Vercel. The app name stays in one config value.
@@ -19,7 +19,7 @@ Look and features: as approved in Phase 1. Database: [`schema.sql`](schema.sql),
 
 ## Stages (each one tested and committed)
 1. App shell, design, installable PWA, and the map with street detail.
-2. (Added on request in stage 1: a home button. Home is kept on the device only, not in the database.) Accounts: email sign-in code, 13+ question, terms. Two-account privacy tests run from here on.
+2. (Added on request in stage 1: a home button. Home is kept on the device only, not in the database.) Accounts (built and tested against a local Supabase with `npm run test:accounts`; switched on by setting `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`): email sign-in by code or link, 13+ question, terms, moving device mementos in, photo limit, account deletion. Two-account privacy tests run from here on.
 3. (Started early on request: everything in this stage works except the storage limit, stored on the device until accounts exist.) Mementos: add, GPS and date, city search, move pin, edit, delete, tags, bulk import, "needs a location", storage limit.
 4. (Built, on the device.) Then-and-now slider, passport, demo trip.
 5. (Built.) Live location, in-app camera with the old photo as an overlay, "You've been here before" within 100 m.
@@ -28,6 +28,7 @@ Look and features: as approved in Phase 1. Database: [`schema.sql`](schema.sql),
 8. Full phone test, security review, launch checklist with costs.
 
 ## Known limits
+- Supabase's built-in email (checked January 2027) only writes to members of the Supabase team, 2 emails an hour, and new free projects can't add the code to it, so it sends a link only. Typed codes, and sign-up for anyone else, need a custom email sender, which the free plan allows. Use `supabase/templates/sign-in.html` for both "Confirm sign up" and "Magic link or OTP".
 - "You've been here before" works only while the app is open, as specified.
 - iPhone users install through Share > Add to Home Screen; a web app can't show its own install button there.
 - Sign-in uses a typed code, because on iPhone an emailed link opens Safari instead of the installed app.

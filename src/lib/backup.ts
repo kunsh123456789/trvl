@@ -1,7 +1,7 @@
 import { unzip, Zip, ZipPassThrough } from "fflate";
 import { APP_NAME } from "./config";
 import { readPin } from "./mementos";
-import { getPictures, getPin, savePin } from "./pin-store";
+import { getPictures, getPin, savePin } from "@/lib/pin-store";
 import type { NewPhoto, SavedPin } from "./types";
 
 type Progress = (done: number, of: number) => void;

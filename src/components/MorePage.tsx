@@ -1,13 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { BackupError, download, makeBackup, restoreBackup } from "@/lib/backup";
 import { today } from "@/lib/dates";
 import { demoHidden } from "@/lib/flags";
 import { saveHome, useHome } from "@/lib/home";
 import { startLocation, stopLocation, useLocation } from "@/lib/location";
-import { deleteEverything, useMyPins, usePinStatus, useUnplaced } from "@/lib/pin-store";
-import { DEVICE_FEATURES, SAVED_WHERE } from "@/lib/platform";
+import { deleteEverything, useInAccount, useMyPins, usePinStatus, useUnplaced } from "@/lib/pin-store";
+import { ACCOUNTS, DEVICE_FEATURES, SAVED_WHERE } from "@/lib/platform";
+import { AccountPanel } from "./AccountPanel";
 import { Sheet } from "./Sheet";
 
 const size = (n: number) => (n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} KB` : n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`);
@@ -24,7 +26,7 @@ function Switch({ label, note, on, disabled, onChange }: { label: string; note: 
 }
 
 export function MorePage() {
-  const mine = useMyPins(), unplaced = useUnplaced(), status = usePinStatus(), hidden = demoHidden.use(), home = useHome(), location = useLocation();
+  const mine = useMyPins(), unplaced = useUnplaced(), status = usePinStatus(), hidden = demoHidden.use(), home = useHome(), location = useLocation(), inAccount = useInAccount();
   const all = [...mine, ...unplaced], count = all.length;
   const [space, setSpace] = useState<{ used: number; free: number } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -50,7 +52,7 @@ export function MorePage() {
     try {
       const r = await restoreBackup(file, new Set(all.map((m) => m.id)), (n, of) => setBusy(`Restoring ${n} of ${of}…`));
       setMessage({ bad: r.photosMissing > 0, text: [`${many(r.added)} restored.`, r.kept ? `${many(r.kept)} already here, left as ${r.kept === 1 ? "it is" : "they are"}.` : "", r.photosMissing ? `${r.photosMissing} photos were missing from the backup.` : ""].filter(Boolean).join(" ") });
-    } catch (e) { setMessage({ bad: true, text: e instanceof BackupError ? e.message : "Restoring stopped because this device couldn’t save any more. What was already restored is kept." }); }
+    } catch (e) { setMessage({ bad: true, text: e instanceof BackupError ? e.message : "Restoring stopped because no more could be saved. What was already restored is kept." }); }
     setBusy(null);
   };
   const removeAll = async () => {
@@ -63,10 +65,11 @@ export function MorePage() {
     <main className="min-h-dvh bg-paper-sun px-[18px] pt-[calc(20px+env(safe-area-inset-top))] pb-32">
       <div className="mx-auto max-w-xl">
         <h1 className="font-title text-[42px] leading-none">More</h1>
-        <section className="panel mt-6">
+        {ACCOUNTS && <AccountPanel />}
+        <section className="panel mt-4">
           <h2 className="font-title text-[26px]">Your mementos</h2>
-          <p className="mt-1 text-lg">{status === "loading" ? "Counting…" : `${many(count)}${space ? `, using ${size(space.used)}. About ${size(space.free)} free.` : "."}`}</p>
-          <p className="mt-2 text-soft">{DEVICE_FEATURES ? "They’re private and stay on this device. Clearing this browser’s data, or losing the device, loses them, so make a backup now and then." : SAVED_WHERE}</p>
+          <p className="mt-1 text-lg">{status === "loading" ? "Counting…" : status === "offline" ? "Your account couldn’t be reached." : inAccount ? `${many(count)}.` : `${many(count)}${space ? `, using ${size(space.used)}. About ${size(space.free)} free.` : "."}`}</p>
+          <p className="mt-2 text-soft">{inAccount ? "They’re private and kept in your account. A backup is your own copy, to keep wherever you like." : DEVICE_FEATURES ? "They’re private and stay on this device. Clearing this browser’s data, or losing the device, loses them, so make a backup now and then." : SAVED_WHERE}</p>
           {(busy || message) && <p role={message?.bad ? "alert" : "status"} className={`mt-4 rounded-2xl p-4 ${message?.bad ? "bg-paper-pink" : "bg-paper-mint"}`}>{busy ?? message?.text}</p>}
           {DEVICE_FEATURES && <>
             <input ref={input} type="file" accept=".zip,application/zip" hidden data-testid="backup-input" onChange={(e) => { void restore(e.target.files?.[0]); e.target.value = ""; }} />
@@ -87,16 +90,17 @@ export function MorePage() {
         {DEVICE_FEATURES && <section className="panel mt-4">
           <h2 className="font-title text-[26px]">What leaves this device</h2>
           <ul className="mt-2 grid list-disc gap-1.5 pl-5">
-            <li>Your photos, stories and live location aren’t uploaded.</li>
+            <li>{inAccount ? "Your mementos and photos go to your private account. Your live location isn’t uploaded." : "Your photos, stories and live location aren’t uploaded."}</li>
             <li>The map comes from OpenFreeMap, which can see the areas you look at.</li>
             <li>Addresses you search for go to OpenStreetMap.</li>
             <li>A picture you share goes wherever you send it. It shows the photo, title, town and date.</li>
           </ul>
+          <p className="mt-4 flex gap-5"><Link href="/privacy" className="inline-flex min-h-11 items-center underline">Privacy policy</Link><Link href="/terms" className="inline-flex min-h-11 items-center underline">Terms</Link></p>
         </section>}
       </div>
       {deleting && (
         <Sheet title={`Delete ${count === 1 ? "your memento" : `all ${count} mementos`}?`} onClose={() => setDeleting(false)}>
-          <p className="mt-2 text-lg">This also deletes their photos and your saved home. You can’t undo it{DEVICE_FEATURES ? ", so download a backup first if you might want them" : ""}.</p>
+          <p className="mt-2 text-lg">This also deletes their photos{inAccount ? " from your account" : ""} and your saved home. You can’t undo it{DEVICE_FEATURES ? ", so download a backup first if you might want them" : ""}.</p>
           <div className="mt-5 grid grid-cols-2 gap-2"><button className="btn-plain px-2!" autoFocus onClick={() => setDeleting(false)}>Keep them</button><button className="btn px-2! bg-cherry!" onClick={() => void removeAll()}>Delete all</button></div>
         </Sheet>
       )}

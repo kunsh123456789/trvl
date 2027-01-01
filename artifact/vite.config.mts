@@ -29,6 +29,7 @@ export default defineConfig({
   root: here, base: "./", publicDir: false,
   resolve: { alias: [
     { find: /^(@\/lib|\.)\/platform$/, replacement: resolve(here, "src/platform.ts") },
+    { find: "./AccountPanel", replacement: resolve(here, "src/no-account.ts") },
     { find: "@/lib/pin-store", replacement: resolve(here, "src/pin-store.ts") },
     { find: "@/lib/map-style", replacement: resolve(here, "src/map-style.ts") },
     { find: "next/navigation", replacement: resolve(here, "src/next.tsx") },

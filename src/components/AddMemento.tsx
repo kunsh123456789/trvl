@@ -4,9 +4,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { describe } from "@/lib/describe";
 import { demoHidden } from "@/lib/flags";
 import { preparePhoto, PhotoError, type ReadyPhoto } from "@/lib/photo";
-import { DEVICE_FEATURES, SAVED_WHERE } from "@/lib/platform";
+import { DEVICE_FEATURES } from "@/lib/platform";
 import { allTags, MAX_PHOTOS, parseTags } from "@/lib/mementos";
-import { savePin, useMyPins } from "@/lib/pin-store";
+import { savePin, useMyPins, useSavedWhere, whyNotSaved } from "@/lib/pin-store";
 import type { MapMemento, NewPhoto, SavedPin, Spot } from "@/lib/types";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
@@ -47,11 +47,12 @@ export const withPhoto = (pin: SavedPin, photo: ReadyPhoto, date: string | null)
 export function AddPhoto({ memento, pin, photo, onSaved, onClose }: { memento: MapMemento; pin: SavedPin; photo: ReadyPhoto; onSaved: () => void; onClose: () => void }) {
   const preview = usePreview(photo);
   const [date, setDate] = useState(photo.date ?? "");
-  const [state, setState] = useState<"" | "saving" | "failed">("");
+  const [state, setState] = useState<"" | "saving">("");
+  const [failed, setFailed] = useState("");
   const full = pin.photos.length >= MAX_PHOTOS;
   const save = async (e: FormEvent) => {
-    e.preventDefault(); setState("saving");
-    try { await savePin(...withPhoto(pin, photo, date || null)); onSaved(); } catch { setState("failed"); }
+    e.preventDefault(); setState("saving"); setFailed("");
+    try { await savePin(...withPhoto(pin, photo, date || null)); onSaved(); } catch (err) { setFailed(whyNotSaved(err)); setState(""); }
   };
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a picture still in memory, so there's nothing to optimize
@@ -61,7 +62,7 @@ export function AddPhoto({ memento, pin, photo, onSaved, onClose }: { memento: M
           <label className="field-label" htmlFor="taken">When was it taken?</label>
           <input id="taken" type="date" value={date} onChange={(e) => setDate(e.target.value)} className="field" />
           <p className="mt-2 text-soft">The oldest photo becomes “then”.</p>
-          {state === "failed" && <p role="alert" className="mt-4 rounded-2xl bg-paper-pink p-4"><b>This wasn’t saved.</b> Storage is full, blocked or out of reach. Try again.</p>}
+          {failed && <p role="alert" className="mt-4 rounded-2xl bg-paper-pink p-4"><b>This wasn’t saved.</b> {failed} Try again.</p>}
           <button className="btn mt-5 w-full" disabled={state === "saving"}>{state === "saving" ? "Saving…" : "Add photo"}</button>
         </form>
       )}
@@ -89,14 +90,14 @@ export function MementoForm({ draft, onSaved, onClose }: { draft: Draft; onSaved
   const [tags, setTags] = useState(pin?.tags.join(", ") ?? "");
   const unused = allTags(mine).filter((t) => !parseTags(tags).some((x) => x.toLowerCase() === t.toLowerCase())).slice(0, 8);
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(""), savedWhere = useSavedWhere();
   const touched = useRef(!pin);
   const [leaving, setLeaving] = useState(false);
   const close = () => { if (saving) return; if (touched.current) setLeaving(true); else onClose(); };
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget), text = (name: string) => String(form.get(name) ?? "").trim();
-    setSaving(true); setFailed(false);
+    setSaving(true); setFailed("");
     try {
       const where = spot && !pin ? await describe(spot) : { place: pin?.place ?? "", country: pin?.country ?? "" };
       const id = pin?.id ?? crypto.randomUUID(), date = text("date") || null, key = crypto.randomUUID();
@@ -104,7 +105,7 @@ export function MementoForm({ draft, onSaved, onClose }: { draft: Draft; onSaved
       const kept = photos.map((p) => ({ key: p.key, date: photos.length === 1 ? date : p.date }));
       await savePin({ id, lat: spot?.lat ?? null, lng: spot?.lng ?? null, ...where, title: text("title") || where.place || "Untitled", story: text("story"), date, tags: parseTags(tags), photos: photo ? [{ key, date }] : kept, createdAt: pin?.createdAt ?? Date.now() }, photo ? [{ key, full: photo.full, thumb: photo.thumb }] : []);
       onSaved(id);
-    } catch { setFailed(true); setSaving(false); }
+    } catch (err) { setFailed(whyNotSaved(err)); setSaving(false); }
   };
   return (
     <Sheet title={pin ? "Edit memento" : "What happened here?"} onClose={close} keepOpen
@@ -138,9 +139,9 @@ export function MementoForm({ draft, onSaved, onClose }: { draft: Draft; onSaved
             </li>))}</ul>
           {photos.length < (pin?.photos.length ?? 0) && <p className="mt-2">Removed photos are deleted when you save.</p>}
         </fieldset>}
-        {failed && <p role="alert" className="mt-4 rounded-2xl bg-paper-pink p-4"><b>This wasn’t saved.</b> Storage is full, blocked or out of reach. Everything you typed is still here, so you can try again.</p>}
+        {failed && <p role="alert" className="mt-4 rounded-2xl bg-paper-pink p-4"><b>This wasn’t saved.</b> {failed} Everything you typed is still here, so you can try again.</p>}
         <button className="btn mt-5 w-full" disabled={saving}>{saving ? "Saving…" : pin ? "Save changes" : "Save memento"}</button>
-        <p className="mt-3 text-soft">{SAVED_WHERE}</p>
+        <p className="mt-3 text-soft">{savedWhere}</p>
       </form>
     </Sheet>
   );

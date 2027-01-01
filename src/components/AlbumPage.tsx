@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { DEMO_TRIP } from "@/lib/demo";
 import { adding, demoHidden, opening } from "@/lib/flags";
 import { allTags, findMementos, newestFirst } from "@/lib/mementos";
-import { useMyPins, usePinStatus, useUnplaced } from "@/lib/pin-store";
+import { reloadPins, useMyPins, usePinStatus, useUnplaced } from "@/lib/pin-store";
 import { Icon } from "./Icon";
 
 /** Every memento, newest first, with search and tags. */
@@ -21,7 +21,7 @@ export function AlbumPage() {
       <div className="mx-auto max-w-5xl">
         <h1 className="font-title text-[42px] leading-none">Album</h1>
         {all.length === 0 ? (
-          status === "loading" ? <p className="mt-4 text-lg">Loading your mementos…</p> : <>
+          status === "loading" ? <p className="mt-4 text-lg">Loading your mementos…</p> : status === "offline" ? <><p role="alert" className="mt-4 text-lg">Your mementos couldn’t be loaded. They’re still safe in your account.</p><button className="btn mt-4" onClick={() => void reloadPins()}>Try again</button></> : <>
             <p className="mt-4 text-lg">Your mementos will fill this page, newest first.</p>
             <button className="btn mt-4" onClick={() => { adding.set(true); router.push("/"); }}><Icon name="plus" />Add a memento</button>
           </>

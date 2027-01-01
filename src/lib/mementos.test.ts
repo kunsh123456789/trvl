@@ -1,3 +1,4 @@
+import { isAtLeast } from "./dates";
 import { expect, it } from "vitest";
 import { allTags, beenHere, byDate, findMementos, parseTags, readPin } from "./mementos";
 import type { MapMemento } from "./types";
@@ -29,4 +30,11 @@ it("reads older and damaged records safely", () => {
   expect(readPin({ id: "x", lat: 999, lng: 2, tags: [1, "a"], country: "<b>", date: "soon" })).toMatchObject({ lat: null, lng: null, tags: ["a"], country: "", date: null, title: "Untitled" });
   expect(readPin({ title: "no id" })).toBeNull();
   expect(byDate([{ key: "n", date: "2020-01-01" }, { key: "t", date: "2010-01-01" }]).map((p) => p.key)).toEqual(["t", "n"]);
+});
+
+it("the age check turns on the birthday itself", () => {
+  expect(isAtLeast(13, "2014-01-01", "2027-01-01")).toBe(true);
+  expect(isAtLeast(13, "2014-01-02", "2027-01-01")).toBe(false);
+  expect(isAtLeast(13, "2012-02-29", "2025-03-01")).toBe(true);
+  for (const bad of ["", "soon", "0014-01-01"]) expect(isAtLeast(13, bad, "2027-01-01")).toBe(false);
 });
