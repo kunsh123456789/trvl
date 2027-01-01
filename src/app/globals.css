@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../**/*.{ts,tsx}"; /* so the artifact build finds the shared components too */
 
 /* One look in light and dark mode: petrol sky around the globe, colored sugar paper for the pages. */
 @theme {
@@ -31,6 +32,8 @@
   .field { width: 100%; min-height: 52px; border: 2px solid rgb(28 43 51 / .28); border-radius: 16px; background: #fff; padding: 0 16px; font-size: 18px; }
   .field:focus { border-color: var(--color-ink); }
   .field-label { display: block; margin: 18px 0 6px; font-weight: 700; }
+  .stamp { display: block; width: 100%; overflow: visible; opacity: .92; }
+  .stamp .t { fill: currentColor; stroke: none; font-family: var(--font-stamp), sans-serif; text-anchor: middle; }
   .segment { display: flex; min-height: 44px; align-items: center; gap: 7px; border-radius: 999px; padding: 0 15px 0 12px; color: var(--color-soft); transition: background .2s, color .2s; }
   .segment[aria-pressed="true"] { background: var(--color-ink); color: #fff; }
 
@@ -45,6 +48,7 @@
   .home-pin img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
   .home-pin { display: grid; width: 52px; height: 52px; place-items: center; border: 3px solid #fff; border-radius: 50%; background: var(--color-cherry); color: #fff; box-shadow: 0 4px 12px rgb(5 30 38 / .35); }
   .home-pin::before { content: ""; position: absolute; left: 50%; bottom: -12px; translate: -50% 0; border: 7px solid transparent; border-top: 9px solid #fff; border-bottom: 0; }
+  .found-pin { background: var(--color-ink); }
   .home-pin-placing { pointer-events: none; }
   .pin span { position: absolute; left: 43px; top: 0; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 13px; background: var(--color-sun); font: 700 15px/26px var(--font-sans); text-align: center; box-shadow: 0 1px 3px rgb(5 30 38 / .5); }
 }

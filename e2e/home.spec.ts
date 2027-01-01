@@ -7,7 +7,7 @@ test("set home, go back to it, keep it after a reload, remove it", async ({ page
   page.on("request", (r) => { if (r.method() !== "GET") sent.push(r.url()); });
 
   await page.getByRole("button", { name: "Set your home" }).click();
-  await page.getByLabel("Town or city").fill("reykjavik");
+  await page.getByRole("dialog").getByLabel("Address or town").fill("reykjavik");
   await expect(page.getByRole("dialog").getByRole("listitem").first()).toContainText("Iceland");
   await page.screenshot({ path: "e2e/out/10-find-home.png" });
   await page.getByRole("dialog").getByRole("listitem").first().getByRole("button").click();

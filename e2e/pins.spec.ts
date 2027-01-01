@@ -65,7 +65,7 @@ test("a pin without a photo, placed by town, can be moved", async ({ page }) => 
   await ready(page);
   await add(page);
   await page.getByRole("button", { name: "Drop a pin without a photo" }).click();
-  await page.getByLabel("Town or city").fill("cusco");
+  await page.getByRole("dialog").getByLabel("Address or town").fill("cusco");
   await page.getByRole("dialog").getByRole("listitem").first().getByRole("button").click();
   await page.waitForTimeout(6000);
   await page.getByRole("button", { name: "Pin it here" }).click();
@@ -78,8 +78,8 @@ test("a pin without a photo, placed by town, can be moved", async ({ page }) => 
   await pin.click();
   await expect(page.getByRole("dialog")).toContainText("Peru");
   await page.getByRole("button", { name: "Move pin" }).click();
-  await page.getByRole("button", { name: "Search for a town" }).click();
-  await page.getByLabel("Town or city").fill("arequipa");
+  await page.getByRole("button", { name: "Search for a place" }).click();
+  await page.getByRole("dialog").getByLabel("Address or town").fill("arequipa");
   await page.getByRole("dialog").getByRole("listitem").first().getByRole("button").click();
   await page.waitForTimeout(6000);
   await page.getByRole("button", { name: "Move it here" }).click();

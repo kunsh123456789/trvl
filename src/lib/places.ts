@@ -1,4 +1,6 @@
-export type Place = { name: string; country: string; where: string; lat: number; lng: number };
+import { file } from "./platform";
+
+export type Place = { name: string; country: string; where: string; lat: number; lng: number; zoom?: number };
 
 export const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 
@@ -45,7 +47,7 @@ export function nearestPlace(rows: Row[], lat: number, lng: number): (Row & { km
 
 let loading: Promise<Row[]> | null = null;
 export function loadPlaces(): Promise<Row[]> {
-  loading ??= fetch("/data/cities.csv")
+  loading ??= fetch(file("data/cities.csv"))
     .then((r) => { if (!r.ok) throw new Error(`places ${r.status}`); return r.text(); })
     .then(parsePlaces)
     .catch((e) => { loading = null; throw e; });

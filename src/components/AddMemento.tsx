@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { countryAt, loadCountries } from "@/lib/countries";
 import { demoHidden } from "@/lib/flags";
 import { preparePhoto, PhotoError, type ReadyPhoto } from "@/lib/photo";
+import { SAVED_WHERE } from "@/lib/platform";
 import { savePin, type SavedPin } from "@/lib/pin-store";
 import { loadPlaces, nearestPlace } from "@/lib/places";
 import type { Spot } from "@/lib/types";
@@ -55,7 +56,8 @@ export function MementoForm({ draft, onSaved, onClose }: { draft: Draft; onSaved
     queueMicrotask(() => setPreview(url));
     return () => URL.revokeObjectURL(url);
   }, [photo]);
-  const close = () => { if (!saving && (!touched.current || confirm(pin ? "Leave without saving your changes?" : "Leave without saving this memento?"))) onClose(); };
+  const [leaving, setLeaving] = useState(false);
+  const close = () => { if (saving) return; if (touched.current) setLeaving(true); else onClose(); };
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget), text = (name: string) => String(form.get(name) ?? "").trim();
@@ -71,6 +73,14 @@ export function MementoForm({ draft, onSaved, onClose }: { draft: Draft; onSaved
     <Sheet title={pin ? "Edit memento" : "What happened here?"} onClose={close} keepOpen
       // eslint-disable-next-line @next/next/no-img-element -- a picture still in memory, so there's nothing to optimize
       hero={preview && <img src={preview} alt="Your photo" className="h-[30dvh] w-full object-cover" />}>
+      {leaving && (
+        <div role="alertdialog" aria-label="Leave without saving?" className="fixed inset-0 z-20 grid place-items-center bg-[#062028]/60 p-6">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6">
+            <p className="font-title text-2xl">{pin ? "Leave without saving your changes?" : "Leave without saving this memento?"}</p>
+            <div className="mt-5 grid grid-cols-2 gap-2"><button className="btn-plain px-2!" onClick={onClose}>Leave</button><button className="btn px-2!" autoFocus onClick={() => setLeaving(false)}>Keep editing</button></div>
+          </div>
+        </div>
+      )}
       <form onSubmit={submit} onChange={() => { touched.current = true; }}>
         <label className="field-label" htmlFor="title">Title</label>
         <input id="title" name="title" maxLength={120} defaultValue={pin?.title} autoComplete="off" className="field" />
@@ -78,9 +88,9 @@ export function MementoForm({ draft, onSaved, onClose }: { draft: Draft; onSaved
         <input id="date" name="date" type="date" defaultValue={pin?.date ?? photo?.date ?? ""} className="field" />
         <label className="field-label" htmlFor="story">What you did and saw</label>
         <textarea id="story" name="story" rows={4} maxLength={20000} defaultValue={pin?.story} className="field py-3" />
-        {failed && <p role="alert" className="mt-4 rounded-2xl bg-paper-pink p-4"><b>This wasn’t saved.</b> Your device is full or is blocking storage. Everything you typed is still here, so free some space and try again.</p>}
+        {failed && <p role="alert" className="mt-4 rounded-2xl bg-paper-pink p-4"><b>This wasn’t saved.</b> Storage is full, blocked or out of reach. Everything you typed is still here, so you can try again.</p>}
         <button className="btn mt-5 w-full" disabled={saving}>{saving ? "Saving…" : pin ? "Save changes" : "Save memento"}</button>
-        <p className="mt-3 text-soft">Saved on this device for now. It moves to your account once accounts are ready.</p>
+        <p className="mt-3 text-soft">{SAVED_WHERE}</p>
       </form>
     </Sheet>
   );

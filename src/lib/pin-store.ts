@@ -55,6 +55,8 @@ function subscribe(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 export const useMyPins = () => useSyncExternalStore(subscribe, () => list, () => EMPTY);
+/** Mementos that still need a location. Every pin made in this app has one. */
+export const useUnplaced = (): MapMemento[] => EMPTY;
 export const usePinStatus = () => useSyncExternalStore(subscribe, () => status, () => "loading" as const);
 
 /** Throws if it couldn't be saved, so the form can say so and keep what was typed. */
@@ -66,7 +68,13 @@ export async function savePin(pin: SavedPin, pictures?: Pictures | null) {
   void navigator.storage?.persist?.().catch(() => false); // ask the browser not to clear it when space runs low
 }
 export async function getPin(id: string) { return answer((await open()).transaction("pins").objectStore("pins").get(id) as IDBRequest<SavedPin | undefined>); }
-export async function getPhoto(id: string) { return (await answer((await open()).transaction("photos").objectStore("photos").get(id) as IDBRequest<Pictures | undefined>))?.full ?? null; }
+/** An address for the full picture, and how to let go of it. */
+export async function getPhoto(id: string): Promise<{ url: string; release: () => void } | null> {
+  const blob = (await answer((await open()).transaction("photos").objectStore("photos").get(id) as IDBRequest<Pictures | undefined>))?.full;
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
+  return { url, release: () => URL.revokeObjectURL(url) };
+}
 export async function deletePin(id: string) {
   await change((pins, photos) => { pins.delete(id); photos.delete(id); });
   const url = thumbs.get(id);

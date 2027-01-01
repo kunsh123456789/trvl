@@ -12,5 +12,6 @@ export type MapMemento = {
   photo: string | null; // null for the person's own photos, which load when opened
   hasPhoto: boolean;
   demo: boolean;
+  unplaced?: boolean; // still needs a location, so it isn't on the map
 };
 export type Spot = { lat: number; lng: number };

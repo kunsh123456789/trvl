@@ -6,6 +6,7 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref
 import { loadCountries } from "@/lib/countries";
 import { mapStyle, visitedFilter } from "@/lib/map-style";
 import { angle, globeRadius, groupPins, isSameSpot, zoomForRadius, type PinGroup } from "@/lib/pins";
+import { afterMapLoads, file, FULL_APP, TILE_SOURCE, VIEW, WORKER } from "@/lib/platform";
 import type { MapMemento, Spot } from "@/lib/types";
 import { saveHome, useHome } from "@/lib/home";
 import type { Place } from "@/lib/places";
@@ -13,12 +14,13 @@ import { FindTown } from "./FindTown";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 
-const MAX_ZOOM = 18.5, STREET_ZOOM = 16.6, STREETS_FROM = 13, STREET_TILT = 52;
+const { maxZoom: MAX_ZOOM, spotZoom: STREET_ZOOM, streetsFrom: STREETS_FROM, spotTilt: STREET_TILT } = VIEW;
 
 type PickRequest = { title: string; confirm: string; start?: Spot | null; thumb?: Blob };
 type Picking = PickRequest & { kind: "home" | "memento"; firstStep: boolean; done: (spot: Spot | null) => void };
 export type TravelMapHandle = {
   showStreets: (spot: Spot) => void;
+  showPlace: (place: Place) => void;
   /** Lets the person place a pin. Gives back null if they cancel. */
   pickSpot: (request: PickRequest) => Promise<Spot | null>;
 };
@@ -53,7 +55,7 @@ function pinElement(group: PinGroup<MapMemento>, onTap: () => void) {
 }
 
 /** The zoom that fits the whole globe between the floating header and the dock. */
-const wholeGlobe = (box: HTMLElement, lat: number) => zoomForRadius(Math.min(box.clientWidth * 0.6, (box.clientHeight - 230) * 0.5), lat);
+const wholeGlobe = (box: HTMLElement, lat: number) => zoomForRadius(Math.max(60, Math.min(box.clientWidth * 0.6, (box.clientHeight - 230) * 0.5)), lat);
 
 function roundPin(shape: string, onTap?: () => void) {
   const el = document.createElement(onTap ? "button" : "div");
@@ -63,7 +65,7 @@ function roundPin(shape: string, onTap?: () => void) {
   return el;
 }
 
-export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; onOpen: (items: MapMemento[]) => void; ref?: Ref<TravelMapHandle> }) {
+export function TravelMap({ mementos, onOpen, found, ref }: { mementos: MapMemento[]; found?: Spot | null; onOpen: (items: MapMemento[]) => void; ref?: Ref<TravelMapHandle> }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed" | "unsupported">("loading");
@@ -71,6 +73,7 @@ export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; o
   const [streets, setStreets] = useState((lastView?.zoom ?? 0) >= STREETS_FROM);
 
   const home = useHome();
+  const [streetsNote, setStreetsNote] = useState(false);
   const [homeSheet, setHomeSheet] = useState<"manage" | "not-kept" | null>(null);
   // Placing any pin works the same way: find the town, then slide the map until the pin sits on the spot.
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -100,7 +103,7 @@ export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; o
   const foundTown = (town: Place | null) => {
     setFinding(false);
     setPicking((p) => p && { ...p, firstStep: false });
-    if (town) mapRef.current?.flyTo({ center: [town.lng, town.lat], zoom: 14, pitch: 0, maxDuration: 5000 });
+    if (town) mapRef.current?.flyTo({ center: [town.lng, town.lat], zoom: Math.min(town.zoom ?? VIEW.townZoom, MAX_ZOOM), pitch: 0, maxDuration: 5000 });
   };
   const chooseHome = async (start?: Spot | null) => {
     setHomeSheet(null);
@@ -112,7 +115,11 @@ export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; o
   const showStreets = useCallback((m: Spot) => {
     mapRef.current?.flyTo({ center: [m.lng, m.lat], zoom: STREET_ZOOM, pitch: STREET_TILT, maxDuration: 5000 });
   }, []);
-  useImperativeHandle(ref, () => ({ showStreets, pickSpot: (request) => pick(request, "memento") }));
+  const showPlace = ({ lat, lng, zoom = 13 }: Place) => {
+    const to = Math.min(zoom, STREET_ZOOM);
+    mapRef.current?.flyTo({ center: [lng, lat], zoom: to, pitch: to >= 16 ? STREET_TILT : 0, maxDuration: 5000 });
+  };
+  useImperativeHandle(ref, () => ({ showStreets, showPlace, pickSpot: (request) => pick(request, "memento") }));
   const nearestStreets = () => {
     const map = mapRef.current;
     if (!map || !mementos.length) return;
@@ -128,7 +135,7 @@ export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; o
 
   useEffect(() => {
     if (!box.current) return;
-    setWorkerUrl(new URL("/vendor/maplibre-gl-worker.mjs", location.href).href);
+    setWorkerUrl(new URL(file(WORKER), location.href).href);
     const lat = 40, start = lastView ?? { center: [12, lat] as [number, number], zoom: wholeGlobe(box.current, lat) };
     let map: MapLibre;
     try {
@@ -151,10 +158,11 @@ export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; o
       drawn = true; clearTimeout(slow); settle();
       map.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
       loadCountries().then((data) => { if (!gone) map.getSource<GeoJSONSource>("countries")?.setData(data); }).catch(() => {});
+      afterMapLoads(map).catch(() => {});
     });
     // The map "loads" even when no tile arrives, so watch the tiles themselves.
-    map.on("error", (e) => { if ((e as { sourceId?: string }).sourceId === "openmaptiles" && !tiles) { broken = true; settle(); } });
-    map.on("sourcedata", (e) => { if (!tiles && e.sourceId === "openmaptiles" && e.tile && (e.tile as { state?: string }).state === "loaded") { tiles = true; settle(); } });
+    map.on("error", (e) => { if ((e as { sourceId?: string }).sourceId === TILE_SOURCE && !tiles) { broken = true; settle(); } });
+    map.on("sourcedata", (e) => { if (!tiles && e.sourceId === TILE_SOURCE && e.tile && (e.tile as { state?: string }).state === "loaded") { tiles = true; settle(); } });
     map.on("moveend", () => { const c = map.getCenter(); lastView = { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch() }; });
     map.on("zoom", () => setStreets(map.getZoom() >= STREETS_FROM));
     // The tilt belongs to street level; lay the map flat again once you've zoomed out.
@@ -196,6 +204,16 @@ export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; o
     return () => { map.off("zoom", draw); map.off("load", color); for (const m of markers.values()) m.remove(); };
   }, [mementos, onOpen, attempt]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !found || placing) return;
+    const el = roundPin(PIN_SHAPE);
+    el.classList.add("found-pin");
+    const marker = new Marker({ element: el, anchor: "bottom", offset: [0, -9], opacityWhenCovered: "0" }).setLngLat(found).addTo(map);
+    el.setAttribute("aria-label", "The place you searched for");
+    return () => { marker.remove(); };
+  }, [found, placing, attempt]);
+
   const kind = picking?.kind, thumb = picking?.thumb;
   useEffect(() => {
     const map = mapRef.current;
@@ -221,20 +239,22 @@ export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; o
   return (
     <div className="absolute inset-0">
       <div ref={box} className="h-full w-full" data-state={state} data-testid="map" />
-      {!placing && <button aria-label={home ? "Go home" : "Set your home"} onClick={goHome} className="absolute right-4 bottom-[calc(266px+env(safe-area-inset-bottom))] grid size-12 place-items-center rounded-full bg-white shadow-float"><Icon name="home" /></button>}
-      <div className={`absolute right-4 ${placing ? "bottom-[calc(266px+env(safe-area-inset-bottom))]" : "bottom-[calc(150px+env(safe-area-inset-bottom))]"} grid overflow-hidden rounded-full bg-white shadow-float`}>
+      {!placing && <button aria-label={home ? "Go home" : "Set your home"} onClick={goHome} className={`absolute right-4 ${found ? "bottom-[calc(406px+env(safe-area-inset-bottom))]" : "bottom-[calc(266px+env(safe-area-inset-bottom))]"} grid size-12 place-items-center rounded-full bg-white shadow-float`}><Icon name="home" /></button>}
+      <div className={`absolute right-4 ${placing || found ? "bottom-[calc(290px+env(safe-area-inset-bottom))]" : "bottom-[calc(150px+env(safe-area-inset-bottom))]"} grid overflow-hidden rounded-full bg-white shadow-float`}>
         <button className="grid h-13 w-12 place-items-center" aria-label="Zoom in" onClick={() => mapRef.current?.zoomIn()}><Icon name="plus" /></button>
         <button className="grid h-13 w-12 place-items-center" aria-label="Zoom out" onClick={() => mapRef.current?.zoomOut()}><Icon name="minus" /></button>
       </div>
       {!placing && <div role="group" aria-label="Map view" className="absolute bottom-[calc(100px+env(safe-area-inset-bottom))] left-4 flex rounded-full bg-white p-1 font-bold shadow-float">
         <button aria-pressed={!streets} onClick={showGlobe} className="segment"><Icon name="globe" />Globe</button>
-        <button aria-pressed={streets} onClick={nearestStreets} className="segment"><Icon name="streets" />Streets</button>
+        {FULL_APP
+          ? <button onClick={() => setStreetsNote(true)} className="segment"><Icon name="streets" />Streets</button>
+          : <button aria-pressed={streets} onClick={nearestStreets} className="segment"><Icon name="streets" />Streets</button>}
       </div>}
       {picking && placing && (
         <div className="absolute inset-x-4 bottom-[calc(100px+env(safe-area-inset-bottom))] z-10 mx-auto max-w-[400px] rounded-[28px] bg-white p-5 shadow-float">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-title text-[22px] leading-tight">{picking.title}</h2>
-            <button aria-label="Search for a town" onClick={() => setFinding(true)} className="-my-1 grid size-12 shrink-0 place-items-center rounded-full bg-paper-mint"><Icon name="search" /></button>
+            <button aria-label="Search for a place" onClick={() => setFinding(true)} className="-my-1 grid size-12 shrink-0 place-items-center rounded-full bg-paper-mint"><Icon name="search" /></button>
           </div>
           <div className="mt-4 grid grid-cols-2 gap-2">
             <button className="btn-plain px-2!" onClick={() => finish(null)}>Cancel</button>
@@ -244,8 +264,14 @@ export function TravelMap({ mementos, onOpen, ref }: { mementos: MapMemento[]; o
       )}
       {picking && finding && (
         <FindTown title={picking.kind === "home" ? "Where’s home?" : "Where was this?"} onPick={foundTown}
-          note={picking.kind === "home" ? "Find your town, then place the pin exactly. Your home is saved only on this device." : "Find the town, then slide the map to the exact spot."}
+          note={picking.kind === "home" ? "Search, then place the pin exactly. Your home is saved only on this device." : "Search, then slide the map to the exact spot."}
           onClose={() => (picking.firstStep ? finish(null) : setFinding(false))} />
+      )}
+      {FULL_APP && streetsNote && (
+        <Sheet title="Street maps are in the full app" onClose={() => setStreetsNote(false)}>
+          <p className="mt-2">Claude pages can’t load street maps, so this version shows countries and towns. The full app has every street. Mementos you add here don’t show up there yet.</p>
+          <a className="btn mt-5 w-full" href={FULL_APP} target="_blank" rel="noreferrer"><Icon name="streets" />Open the full app</a>
+        </Sheet>
       )}
       {homeSheet === "manage" && (
         <Sheet title="Your home" onClose={() => setHomeSheet(null)}>

@@ -1,8 +1,9 @@
+import { file } from "./platform";
 import type { MapMemento } from "./types";
 
 const stop = (id: string, title: string, story: string, date: string, place: string, country: string, countryName: string, lat: number, lng: number, picture = id): MapMemento => ({
   id: `demo-${id}`, title, story, date, place, country, countryName, lat, lng, hasPhoto: true,
-  thumb: `/demo/${picture}-thumb.jpg`, photo: `/demo/${picture}.jpg`, demo: true,
+  thumb: file(`demo/${picture}-thumb.jpg`), photo: file(`demo/${picture}.jpg`), demo: true,
 });
 
 /** The demo trip. The pictures are drawings, and it is always labeled as a demo. */

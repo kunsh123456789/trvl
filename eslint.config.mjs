@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "phase1-artifact/**",
+    "artifact/**",
     "public/**",
     "e2e/out/**",
   ]),

@@ -45,3 +45,6 @@ node_modules/
 phase1-artifact/test/out/
 /e2e/out/
 /public/vendor/
+
+/artifact/dist/
+/live.tmp.config.ts
